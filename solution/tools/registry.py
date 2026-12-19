@@ -47,7 +47,7 @@ TOOLS: dict[str, Tool] = {
         function=get_active_employee_count,
         description=(
             "Company-wide headcount: the number of currently active employees in the whole company "
-            "(salariés actifs, effectif). Not about one person's own data."
+            "(salariés actifs, effectif). Not about one person's own data. Takes no arguments."
         ),
         arguments=NoArguments,
         permission="hr:aggregates",
@@ -56,7 +56,7 @@ TOOLS: dict[str, Tool] = {
         function=get_my_leave_balance,
         description=(
             "The remaining leave days of the person asking, by leave type "
-            "(congés payés, RTT, jours de congé restants). Only the asker's own balance."
+            "(congés payés, RTT, jours de congé restants). Only the asker's own balance. Takes no arguments."
         ),
         arguments=NoArguments,
         permission="leave:own",

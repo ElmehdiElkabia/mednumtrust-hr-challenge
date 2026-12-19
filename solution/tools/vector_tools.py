@@ -28,7 +28,10 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     settings = get_settings()
     try:
         client = ollama.Client(host=settings.ollama_base_url, timeout=settings.llm_timeout)
-        vectors = [list(v) for v in client.embed(model=settings.embedding_model, input=texts)["embeddings"]]
+        # truncate=False: a text that is too long must fail, not lose its end silently.
+        response = client.embed(model=settings.embedding_model, input=texts, truncate=False,
+                                options={"num_ctx": settings.embedding_context_length})
+        vectors = [list(v) for v in response["embeddings"]]
     except Exception as exc:
         log.warning("embedding error: %s", type(exc).__name__)
         raise EmbeddingError("The embedding service is unavailable.") from None
@@ -45,10 +48,16 @@ def embedding_dimension() -> int:
     return len(embed_texts(["dimension probe"])[0])
 
 
+def question_text(question: str) -> str:
+    """The question in the format the embedding model was trained on."""
+    instruction = get_settings().embedding_query_instruction
+    return f"Instruct: {instruction}\nQuery:{question}" if instruction else question
+
+
 def search_documents(user: UserContext, question: str) -> dict[str, Any]:
     """Return the closest published chunks the user's role may see (row-level security filters by role)."""
     settings = get_settings()
-    query_vector = Vector(embed_texts([question])[0])
+    query_vector = Vector(embed_texts([question_text(question)])[0])
     with transaction(user) as conn:
         # Never compare vectors produced by different models.
         rows = conn.execute(

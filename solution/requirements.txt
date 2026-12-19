@@ -6,3 +6,9 @@ httpx==0.29.0
 psycopg[binary]==3.3.10
 psycopg-pool==3.3.4
 pgvector==0.5.1
+pymupdf==1.28.2
+beautifulsoup4==4.15.0
+soupsieve==4.1.4
+sqlglot==30.36.0
+fastapi==0.165.0
+uvicorn==0.55.0

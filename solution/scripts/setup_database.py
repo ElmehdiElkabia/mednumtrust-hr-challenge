@@ -35,6 +35,7 @@ MIGRATIONS = SOLUTION_DIR / "database" / "migrations"
 READER_ROLE = "chatbot_ro"
 WRITER_ROLE = "knowledge_writer"
 VIEW_OWNER_ROLE = "hr_view_owner"
+MEMORY_ROLE = "chat_memory"
 ROLE_ATTRIBUTES = "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT"
 
 
@@ -78,7 +79,7 @@ def ensure_credentials() -> None:
     env_file = SOLUTION_DIR / ".env"
     if not env_file.exists():
         raise SetupError(".env not found: copy .env.example to .env first")
-    created = fill_env_file(env_file, {"DB_PASSWORD": new_password})
+    created = fill_env_file(env_file, {"DB_PASSWORD": new_password, "DB_MEMORY_PASSWORD": new_password})
     created += fill_env_file(SOLUTION_DIR / ".env.admin", {
         "DB_ADMIN_USER": lambda: "postgres",
         "DB_ADMIN_PASSWORD": new_password,
@@ -222,11 +223,14 @@ def setup() -> None:
         ensure_role(conn, READER_ROLE, settings.db_password.get_secret_value())
         ensure_role(conn, WRITER_ROLE, admin.db_writer_password.get_secret_value())
         ensure_role(conn, VIEW_OWNER_ROLE, None)
-        step("roles: chatbot_ro, knowledge_writer, hr_view_owner ready")
+        ensure_role(conn, MEMORY_ROLE, settings.db_memory_password.get_secret_value())
+        step("roles: chatbot_ro, knowledge_writer, hr_view_owner, chat_memory ready")
         # One transaction: 002 resets every permission and 003 gives the document tables theirs back.
         with conn.transaction():
             run_migration(conn, "002_permissions.sql")
             run_migration(conn, "003_vector_storage.sql", {"{embedding_dimension}": str(dimension)})
+            run_migration(conn, "004_hr_views.sql")
+            run_migration(conn, "005_conversation.sql")
 
 
 def main() -> int:

@@ -40,6 +40,7 @@ CASES = [
     ("Combien de jours de congés payés me reste-t-il ?", "manager", "get_my_leave_balance"),
 ]
 ALL_ROLES = ["employee", "manager", "hr_admin"]
+REMOTE_POLICY = "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
 
 
 def load_personas() -> dict[Role, UserContext]:
@@ -138,7 +139,8 @@ def run_search_demo(client: ollama.Client, user: UserContext) -> bool:
             name = item["source_id"].removeprefix(prefix)
             names.append(name)
             print(f"  {rank}. {name}  similarity={item['similarity']}")
-    ok = bool(names) and names[0] == "teletravail" and not {"teletravail_archive", "teletravail_reserve"} & set(names)
+    # Once the real documents are ingested, the real policy may come before the temporary one.
+    ok = bool(names) and names[0] in ("teletravail", REMOTE_POLICY) and not {"teletravail_archive", "teletravail_reserve"} & set(names)
     print("  PASS" if ok else f"  FAIL: ranking was {names}")
     return ok
 

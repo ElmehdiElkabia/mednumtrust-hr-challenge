@@ -47,11 +47,11 @@ on `127.0.0.1` only, with a generated administrator password instead of the well
 | File | Content | Used by |
 |---|---|---|
 | `solution/.env` | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, pool size, timeouts | the application (`config.Settings`) |
-| `solution/.env.admin` | administrator and `knowledge_writer` passwords | setup and test scripts only (`config.DatabaseSetupSettings`) |
+| `solution/.env.admin` | administrator and `knowledge_writer` passwords | setup, ingestion and test scripts only (`config.DatabaseSetupSettings`) |
 
 Both files are ignored by Git and created with mode 600. `setup_database.py --credentials-only` fills
 the empty passwords with random values and never overwrites an existing one. The runtime code in
-`database/` and `tools/` never reads `.env.admin`.
+`database/`, `tools/` and `answering.py` never reads `.env.admin`.
 
 ## How the agent reaches the database
 
@@ -80,7 +80,7 @@ flowchart LR
 | Role | May do |
 |---|---|
 | `chatbot_ro` (chatbot, read-only) | read the headcount view, the user's own rows of `leave_balances`, the `leave_types` labels, and the published documents allowed for the user's role; no writes |
-| `knowledge_writer` (future ingestion) | read and write the three document tables only |
+| `knowledge_writer` (document ingestion, see [ingestion.md](ingestion.md)) | read and write the three document tables only |
 | `hr_view_owner` (no login) | owns the headcount view; can read two columns of `employees` |
 | administrator `postgres` | setup only |
 

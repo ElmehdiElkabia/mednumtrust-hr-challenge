@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     ollama_base_url: str
     llm_model: str = Field(min_length=1)
     embedding_model: str = Field(min_length=1)
+    # Longest text accepted by the embedding model, in tokens. Ollama reserves memory for all of it:
+    # 1024 instead of its default 4096 saves 0.8 GB, which lets the chat model stay loaded.
+    embedding_context_length: int = Field(default=1024, ge=256, le=32768)
+    # Qwen3-Embedding expects a short task description before each question (documents get none).
+    # Leave it empty for a model that does not use one.
+    embedding_query_instruction: str = (
+        "Given a question from an employee, retrieve passages of HR documents that answer it")
 
     llm_temperature: float = Field(ge=0, le=2)
     llm_context_length: int = Field(ge=512, le=32768)
@@ -56,10 +63,18 @@ class Settings(BaseSettings):
     db_user: str = Field(default="chatbot_ro", min_length=1)
     # May be empty at load time so a fresh .env.example validates; the connection layer rejects it.
     db_password: SecretStr = SecretStr("")
+    # Separate account that can only write the conversation tables (schema memory).
+    db_memory_user: Literal["chat_memory"] = "chat_memory"
+    db_memory_password: SecretStr = SecretStr("")
     db_pool_min_size: int = Field(default=1, ge=0, le=20)
     db_pool_max_size: int = Field(default=5, ge=1, le=20)
     db_connect_timeout: int = Field(default=5, ge=1, le=60)
     db_statement_timeout_ms: int = Field(default=5000, ge=100, le=60000)
+
+    # Document ingestion
+    chunk_strategy: Literal["structured", "fixed"] = "structured"
+    chunk_max_tokens: int = Field(default=400, ge=50, le=2000)
+    chunk_overlap_tokens: int = Field(default=60, ge=0, le=500)  # used by "fixed" only
 
     @field_validator("app_name", "llm_model", "embedding_model",
                      "db_host", "db_name", "db_user", mode="before")
@@ -100,6 +115,12 @@ class Settings(BaseSettings):
             raise ValueError("DB_POOL_MIN_SIZE must not exceed DB_POOL_MAX_SIZE")
         return self
 
+    @model_validator(mode="after")
+    def _check_chunk_sizes(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_max_tokens:
+            raise ValueError("CHUNK_OVERLAP_TOKENS must be smaller than CHUNK_MAX_TOKENS")
+        return self
+
     def safe_summary(self) -> dict[str, Any]:
         """Return settings safe to log: secrets and URL credentials are masked."""
         out: dict[str, Any] = {}
@@ -118,7 +139,8 @@ class Settings(BaseSettings):
 class DatabaseSetupSettings(BaseSettings):
     """Administrator and writer secrets from .env.admin.
 
-    Only for setup and test scripts. Runtime code (database/, tools/) must never import it.
+    Only for setup, ingestion and test scripts. Runtime code (database/, tools/, answering.py)
+    must never import it.
     """
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env.admin",
