@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/official/chat-request.schema.json",
+  "title": "Official POST /chat request",
+  "description": "Mandatory jury contract (README §4). Additional top-level properties MUST be accepted and ignored: the official harness sends an extra `_item_id` field (eval/evaluate.py, run()).",
+  "type": "object",
+  "required": ["session_id", "user", "message"],
+  "properties": {
+    "session_id": { "type": "string", "minLength": 1 },
+    "user": { "$ref": "../common.schema.json#/$defs/officialUser" },
+    "message": { "type": "string" }
+  },
+  "additionalProperties": true
+}

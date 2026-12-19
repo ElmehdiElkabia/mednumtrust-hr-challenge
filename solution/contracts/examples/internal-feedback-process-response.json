@@ -1,0 +1,12 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "apps/agents learned a new glossary term from the correction.",
+  "schema": "internal/feedback-process-response.schema.json",
+  "valid": true,
+  "payload": {
+    "contract_version": "0",
+    "status": "learned",
+    "knowledge_ids": ["glossary:example-explorateur"],
+    "reason": "new business term definition accepted after validation"
+  }
+}

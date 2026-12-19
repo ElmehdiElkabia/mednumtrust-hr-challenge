@@ -1,0 +1,21 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Hybrid answer: personal data from SQL (own record) combined with a policy document.",
+  "schema": "official/chat-response.schema.json",
+  "valid": true,
+  "payload": {
+    "answer": "Exemple synthétique : avec une date d'embauche au 2020-01-01, vous avez droit à 0 jour d'ancienneté supplémentaire cette année [1].",
+    "refused": false,
+    "needs_clarification": false,
+    "sql": "SELECT hire_date FROM employees WHERE employee_id = 9001",
+    "sql_result": { "columns": ["hire_date"], "rows": [["2020-01-01"]] },
+    "sources": [
+      { "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf", "locator": "p.2 §4", "snippet": "Extrait synthétique sur l'ancienneté." }
+    ],
+    "retrieved": [
+      { "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf", "chunk_id": "example-chunk-0010", "score": 0.87 }
+    ],
+    "rewritten_question": "Ai-je droit à des congés d'ancienneté en 2026 compte tenu de ma date d'embauche ?",
+    "message_id": "00000000-0000-4000-8000-000000000003"
+  }
+}

@@ -1,0 +1,62 @@
+# OSIRIS solution — ignore rules for everything under solution/.
+# Deliverables (migrations, schemas, examples, docs, *.example files) must stay tracked.
+
+# --- Local environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+credentials*.json
+
+# --- Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Node.js / Next.js (apps/web)
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+
+# --- Playwright / test output
+playwright-report/
+test-results/
+blob-report/
+
+# --- Model and runtime caches
+.cache/
+.hf_cache/
+model_cache/
+
+# --- Local database storage and dumps made by hand
+pgdata/
+*.local.sql
+database/backups/
+
+# --- Logs (may contain user questions)
+*.log
+logs/
+
+# --- Temporary evaluation and benchmark outputs
+/results/
+/.tmp/
+benchmarks/**/runs/
+
+# --- Editors / OS
+.DS_Store
+.idea/
+.vscode/

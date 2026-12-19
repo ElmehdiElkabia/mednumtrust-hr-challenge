@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/official/feedback-response.schema.json",
+  "title": "POST /feedback response (OSIRIS convention)",
+  "description": "README §4 does not specify a response body; the harness ignores it. OSIRIS returns HTTP 200 with {\"ok\": true} (same as tools/mock_bot.py) once feedback is stored and processed, plus the stored feedback id.",
+  "type": "object",
+  "required": ["ok"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "feedback_id": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "../common.schema.json#/$defs/uuid" }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

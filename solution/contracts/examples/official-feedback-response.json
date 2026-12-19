@@ -1,0 +1,7 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "OSIRIS /feedback response (README does not specify one; harness ignores it).",
+  "schema": "official/feedback-response.schema.json",
+  "valid": true,
+  "payload": { "ok": true, "feedback_id": "00000000-0000-4000-8000-0000000000f1" }
+}

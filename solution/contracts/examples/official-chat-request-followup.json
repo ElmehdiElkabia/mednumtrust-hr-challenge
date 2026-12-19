@@ -1,0 +1,11 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Second turn of the same session: a follow-up that only makes sense with short-term memory.",
+  "schema": "official/chat-request.schema.json",
+  "valid": true,
+  "payload": {
+    "session_id": "a1b2c3d4-EXAMPLE-MEM",
+    "user": { "employee_id": 9001, "role": "employee" },
+    "message": "Et le plafond mensuel ?"
+  }
+}

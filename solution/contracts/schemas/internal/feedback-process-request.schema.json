@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/internal/feedback-process-request.schema.json",
+  "title": "Internal feedback processing request: apps/web -> apps/agents (POST /v1/feedback/learn)",
+  "description": "Sent synchronously after apps/web has stored the feedback (the official harness waits only ~2 s before asking follow-up questions). `original` is null when message_id is null or does not belong to this session and user; in that case apps/agents must not learn from it.",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "request_id",
+    "feedback_id",
+    "session_id",
+    "user",
+    "message_id",
+    "rating",
+    "correction",
+    "original"
+  ],
+  "properties": {
+    "contract_version": { "const": "0" },
+    "request_id": { "$ref": "../common.schema.json#/$defs/uuid" },
+    "feedback_id": { "$ref": "../common.schema.json#/$defs/uuid" },
+    "session_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "user": { "$ref": "../common.schema.json#/$defs/internalUser" },
+    "message_id": {
+      "oneOf": [{ "type": "null" }, { "$ref": "../common.schema.json#/$defs/uuid" }]
+    },
+    "rating": { "type": ["number", "null"] },
+    "correction": { "type": ["string", "null"], "maxLength": 4000 },
+    "original": {
+      "type": ["object", "null"],
+      "required": ["question", "answer"],
+      "properties": {
+        "question": { "type": "string" },
+        "rewritten_question": { "type": ["string", "null"] },
+        "answer": { "type": "string" },
+        "route": {
+          "oneOf": [{ "type": "null" }, { "$ref": "../common.schema.json#/$defs/route" }]
+        },
+        "sql": { "type": ["string", "null"] },
+        "refused": { "type": ["boolean", "null"] }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

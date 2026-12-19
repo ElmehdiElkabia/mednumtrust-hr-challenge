@@ -1,0 +1,22 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Successful document (RAG) answer with one citation and the ranked retrieval list.",
+  "schema": "official/chat-response.schema.json",
+  "valid": true,
+  "payload": {
+    "answer": "Exemple synthétique : l'indemnité de télétravail est de 0,00 € par jour [1].",
+    "refused": false,
+    "needs_clarification": false,
+    "sql": null,
+    "sql_result": null,
+    "sources": [
+      { "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf", "locator": "p.1 §3", "snippet": "Extrait synthétique de la politique." }
+    ],
+    "retrieved": [
+      { "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf", "chunk_id": "example-chunk-0003", "score": 0.91 },
+      { "source_id": "Intranet/faq-rh.html", "chunk_id": "example-chunk-0042", "score": 0.55 }
+    ],
+    "rewritten_question": "Quel est le montant de l'indemnité de télétravail ?",
+    "message_id": "00000000-0000-4000-8000-000000000002"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Positive feedback without correction; message_id may also be null if the chat call failed.",
+  "schema": "official/feedback-request.schema.json",
+  "valid": true,
+  "payload": {
+    "session_id": "a1b2c3d4-EXAMPLE-001",
+    "user": { "employee_id": 9001, "role": "employee" },
+    "message_id": null,
+    "rating": 1,
+    "correction": null
+  }
+}

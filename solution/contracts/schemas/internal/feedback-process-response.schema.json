@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/internal/feedback-process-response.schema.json",
+  "title": "Internal feedback processing response: apps/agents -> apps/web",
+  "description": "learned = turned into reusable knowledge (rule, example, glossary term); rejected = refused by anti-poisoning checks (e.g. tries to weaken access rules or contains secrets); ignored = nothing to learn (e.g. positive rating without correction).",
+  "type": "object",
+  "required": ["contract_version", "status", "knowledge_ids", "reason"],
+  "properties": {
+    "contract_version": { "const": "0" },
+    "status": { "type": "string", "enum": ["learned", "rejected", "ignored"] },
+    "knowledge_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "reason": {
+      "description": "Short, PII-free explanation for monitoring.",
+      "type": ["string", "null"],
+      "maxLength": 500
+    }
+  },
+  "additionalProperties": false
+}

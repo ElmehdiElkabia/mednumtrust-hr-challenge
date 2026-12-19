@@ -1,0 +1,24 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "apps/web -> apps/agents after storing a feedback row whose message_id belongs to the same session and user.",
+  "schema": "internal/feedback-process-request.schema.json",
+  "valid": true,
+  "payload": {
+    "contract_version": "0",
+    "request_id": "00000000-0000-4000-8000-0000000000a2",
+    "feedback_id": "00000000-0000-4000-8000-0000000000f1",
+    "session_id": "a1b2c3d4-EXAMPLE-LRN",
+    "user": { "employee_id": 9002, "role": "hr_admin" },
+    "message_id": "00000000-0000-4000-8000-000000000008",
+    "rating": -1,
+    "correction": "Exemple synthétique : un « Explorateur » est un salarié embauché avant le 1er janvier 2015 et toujours en poste.",
+    "original": {
+      "question": "Combien y a-t-il d'Explorateurs ?",
+      "rewritten_question": null,
+      "answer": "Pouvez-vous préciser ce que vous entendez par « Explorateur » ?",
+      "route": "clarification",
+      "sql": null,
+      "refused": false
+    }
+  }
+}
