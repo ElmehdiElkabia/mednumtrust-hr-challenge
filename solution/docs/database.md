@@ -1,4 +1,4 @@
-# OSIRIS database (milestone M1a)
+# OSIRIS database (milestones M1a and M1b)
 
 PostgreSQL 16 + pgvector 0.8.1, pinned by digest. The `init` compose service
 initializes it idempotently. The original challenge files are read in place
@@ -15,7 +15,13 @@ docker compose logs init   # "initialization complete: ..."
 Development defaults are built into `docker-compose.yml`, so no `.env` file is
 needed. To override them, copy `.env.example` to `.env`. When
 `OSIRIS_ENVIRONMENT=production`, init refuses any `dev-only-*` value and any
-secret shorter than 16 characters.
+secret shorter than 16 characters. Use a unique `OSIRIS_READER_DB_PASSWORD`
+in every environment. The built-in development default is distinct.
+
+For an existing volume, rerun `docker compose run --rm init` from `solution/`
+after configuring the password. Bootstrap installs `pgcrypto` and updates
+the login and memberships. The repeatable SQL updates the identity functions,
+views and grants. No data reset or versioned migration edit is needed.
 
 The PostgreSQL port is **not published**. To get a SQL shell for debugging:
 `docker compose exec db psql -U osiris_bootstrap -d mednumtrust`.
@@ -24,7 +30,7 @@ The PostgreSQL port is **not published**. To get a SQL shell for debugging:
 
 | Step | What | When |
 |---|---|---|
-| `initialization/bootstrap.sql` | roles, role settings, `vector` extension (schema `extensions`), revokes, ledger table | every run (idempotent) |
+| `initialization/bootstrap.sql` | roles, role settings, `vector` and `pgcrypto` (schema `extensions`), revokes, ledger table | every run (idempotent) |
 | `migrations/NNNN_name.sql` | schemas, HRIS import, restricted tables, identity key | once each; recorded with a sha256 checksum |
 | `views/NNN_*.sql`, then `policies/NNN_*.sql` | protected views, identity function, grants | when any of them changed or a migration ran (`CREATE OR REPLACE`) |
 | `initialization/verify.sql` | baseline counts and security invariants | every run; any failure aborts |
@@ -54,15 +60,15 @@ This deletes the volume, so it is never done automatically.
 | Schema | Owner | Purpose | Access |
 |---|---|---|---|
 | `public` | osiris_admin | the original 16 HRIS tables, unchanged (types, keys, data) | no runtime role |
-| `secure` | osiris_admin | protected views with the same names and columns as the HRIS tables, plus `team_salary_summary` and `set_identity()` | web, ai, reader (SELECT) |
+| `secure` | osiris_admin | protected views with the same names and columns as the HRIS tables, plus `employee_directory`, `team_salary_summary`, `workforce_summary`, `workforce_history` and identity functions | web, ai, reader (SELECT on views, separate function grants) |
 | `secure_internal` | osiris_admin | identity key, identity and scope helpers | nobody |
-| `app` | osiris_admin | conversations, messages, preferences, feedback (M1b+) | web read/write |
+| `app` | osiris_admin | conversations, messages, preferences, feedback (M1b) | web read/insert/update (no DELETE) |
 | `knowledge` | osiris_admin | document chunks and embeddings (Dev 2) | ingestion read/write; ai, web read |
 | `nl2sql` | osiris_admin | glossary, examples, schema docs (Dev 2) | ingestion read/write; ai read |
 | `learning` | osiris_admin | rules learned from feedback (Dev 2) | ai read/write; web read |
-| `monitoring` | osiris_admin | request logs and metrics, without raw PII | web read/write |
+| `monitoring` | osiris_admin | request telemetry, without message text or raw PII (M1b) | web read/insert only |
 | `evaluation` | osiris_admin | benchmark runs | web read/write |
-| `extensions` | superuser | pgvector | web, ai, ingestion (USAGE) |
+| `extensions` | superuser | pgvector and pgcrypto | web, ai, ingestion (USAGE) |
 
 ## Roles
 
@@ -71,8 +77,8 @@ This deletes the volume, so it is never done automatically.
 | `osiris_bootstrap` | yes (superuser) | init only; never used by applications |
 | `osiris_admin` | no | owns every object; migrations run as this role |
 | `osiris_web` | yes | Next.js backend: app/monitoring/evaluation, `secure` with a signed identity |
-| `osiris_ai` | yes | FastAPI: `secure` with a signed identity; may `SET LOCAL ROLE osiris_reader` |
-| `osiris_reader` | no | runs generated SQL: `SELECT` on `secure` only, no functions, no writes |
+| `osiris_ai` | yes | Trusted AI operations, including issuing a signature for one reader transaction |
+| `osiris_reader` | yes | Dedicated generated SQL pool with SELECT on protected views and no role memberships |
 | `osiris_ingestion` | yes | ingestion jobs: writes `knowledge` and `nl2sql`, no HR data |
 
 Runtime roles are created with `NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOINHERIT`
@@ -80,64 +86,129 @@ and have connection limits and statement timeouts. They own no objects.
 
 ## Identity and access matrix
 
-The access rules follow `data/nl2sql_seed/business_rules.md` R11 and README §3.
+The access rules follow `data/nl2sql_seed/business_rules.md` R1 and its access matrix.
 
-1. The service validates the caller and calls `SELECT secure.set_identity(<employee_id>, '<role>')`
-   **inside a transaction**. Only `osiris_web` and `osiris_ai` can call this function.
-2. The function checks that the employee exists and that the role is one of
-   `employee`, `manager`, `hr_admin`. It stores the identity in transaction-local
-   settings, signed with an HMAC-style sha256 over a secret only `osiris_admin`
-   can read, bound to the transaction timestamp. The identity cannot be changed
-   later in the same transaction, and it disappears at COMMIT or ROLLBACK.
-3. The `secure` views recompute the signature. A missing, forged, or replayed
-   identity therefore sees **0 rows** (fail closed). `set_config()` and
-   `UPDATE pg_settings` are revoked from PUBLIC.
+1. Only `osiris_web` and `osiris_ai` may call `secure.set_identity(employee_id, role)`
+   inside a transaction. The trusted service supplies the authenticated role.
+2. A caller needs a matching employee with `termination_date IS NULL` and
+   `status IN ('active', 'on_leave')`. Unknown and terminated callers are
+   rejected with SQLSTATE 22023, as are invalid roles. This check applies to
+   the caller. Authorized historical records remain available.
+3. The database authenticates the employee ID, role and transaction ID with
+   HMAC-SHA256 using the existing private key. Every protected view rechecks
+   the signature and eligibility. Missing or forged context yields zero rows.
+   Transaction-local settings expire at commit or rollback.
 
 | View | employee | manager | hr_admin |
 |---|---|---|---|
 | sites, departments, job_positions, salary_grid, leave_types, trainings, job_postings, applications | all rows | all | all |
-| employees (directory) | all rows; `birth_date` and `termination_reason` only for self | same as employee | all |
+| employee_directory | current staff: name, code, work e-mail, department, position, manager, site | same | same |
+| employees | directory columns for current staff; every column for own row; former colleagues not listed; any other column of a colleague **raises 42501 `OSIRIS_RESTRICTED`** when used | same, plus `hire_date`, `termination_date`, `contract_type`, `work_mode`, `fte`, `status` of direct and indirect reports (former reports included) | all rows, all columns |
 | salaries | own rows | own rows | all |
 | leave_requests, leave_balances, training_enrollments, performance_reviews | own rows | self plus direct and indirect reports | all |
-| team_salary_summary | none | own team (`direct_reports` or `all_reports`); average only when at least 5 people (otherwise `suppressed`); no min or max | own team, same rules; for org-wide analytics, query `secure.salaries` |
+| workforce_summary | headcount and total FTE of current staff by company, department, site, gender, contract type, work mode or status; `suppressed` (no figures) below 5 people, plus one complementary cell | same | same (exact figures: `employees`) |
+| workforce_history | per year: headcount on January 1st (R2), departures and turnover rate (R8); figures withheld (`suppressed`) when fewer than 5 people are counted | same | same (exact figures: `employees`) |
+| team_salary_summary | none | own team (`direct_reports` or `all_reports`); average only when at least 5 distinct eligible people (otherwise `suppressed`); `all_reports` also suppressed when it differs from a published `direct_reports` by 1 to 4 people; no min or max | own team, same rules; for org-wide analytics, query `secure.salaries` |
 | employee_private, app_config | **no view; RLS forced with no policy; denied to every runtime role** | | |
 
 Salary data for a manager's team is available **only** as an aggregate through
 `team_salary_summary`. `secure.salaries` does not show team members' individual rows.
 
+`database/tests/test_employee_privacy.sh` checks the `employees`,
+`employee_directory` and `workforce_summary` rules for all three roles.
+`database/tests/test_aggregate_privacy.sh` checks group sizes, overlapping
+salary scopes, history and turnover with synthetic fixtures (inserted inside
+the test transaction and rolled back).
+
+## Statistics: which interface the AI agent must use
+
+All protected aggregates apply k ≥ 5 to the **distinct eligible employees
+left after every filter**. A withheld figure is NULL with `suppressed = true`:
+answer "not available (fewer than 5 people)", never a guess, a zero or a
+figure computed another way.
+
+| Question | employee | manager | hr_admin |
+|---|---|---|---|
+| Current headcount (R1), by department or site | `workforce_summary` (or `count(*)` on `employee_directory`) | same | `employees` |
+| FTE (R3); breakdown by gender, contract type, work mode or status | `workforce_summary` | same; own team: `employees` filtered on own reports | `employees` |
+| Headcount on January 1st of a year (R2) | `workforce_history.headcount_start` | same | `employees` (any date) |
+| Turnover rate, departures in a year (R8) | `workforce_history` | same | `employees` |
+| "My team" headcount, contracts, FTE, absences (R12) | not available | `employees` with `manager_id = <me>` (direct) or a recursive list of reports; `leave_requests` | same |
+| Average salary of my team (R4, R5) | not available | `team_salary_summary` | `salaries` + `employees` |
+| Salary statistics for the company, a grade, gender pay gap (R14) | not available | not available | `salaries` + `employees` |
+| Own salary, leave, reviews, trainings | `salaries`, `leave_*`, `performance_reviews`, `training_enrollments` | same | same |
+| Headcount at another date, hires per year, seniority statistics, cross-tabs (e.g. gender × department) | not available | not available | `employees` |
+
+What "not available" looks like at the database level:
+
+- `employees`: using a colleague's masked column raises SQLSTATE `42501`
+  with message `OSIRIS_RESTRICTED: ...`. Treat it as "not available for your
+  role", not as a bug to work around. It is raised only for rows the query
+  really uses, so queries limited to the caller's own scope work.
+- Protected aggregates: `suppressed = true` and NULL figures.
+- Row-filtered views (`salaries`, `leave_*`, `performance_reviews`,
+  `training_enrollments`) silently contain only the caller's scope. An
+  employee's `avg(base_salary)` is their own average: never use these views to
+  answer company-wide questions for employee or manager roles.
+
 ## Running generated SQL (required pattern for apps/agents)
+
+Use two connection pools with distinct passwords. Never execute generated
+SQL on the trusted pool. [PostgreSQL role resets](https://www.postgresql.org/docs/16/sql-set-role.html)
+can restore the original login. Init removes the old role membership, including
+on existing volumes.
+
+1. Check out a dedicated `osiris_reader` connection (`OSIRIS_READER_DB_PASSWORD`).
+   Keep it checked out through step 3. Fetch the [transaction ID](https://www.postgresql.org/docs/16/functions-info.html#FUNCTIONS-PG-SNAPSHOT)
+   as text to preserve its full precision.
 
 ```sql
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5s';
-SELECT secure.set_identity($1, $2);      -- bound parameters from the authenticated user
-SET LOCAL ROLE osiris_reader;
-SET LOCAL search_path = secure;          -- gold SQL like "FROM employees" runs unchanged
-<validated generated SELECT>
+SET LOCAL search_path = secure;
+SELECT pg_current_xact_id()::text AS reader_xid;
+```
+
+2. On `osiris_ai` (`OSIRIS_AI_DB_PASSWORD`), bind the verified employee ID
+   and role from the gateway, then the reader transaction ID. Fetch the
+   signature before releasing the trusted connection.
+
+```sql
+BEGIN;
+SELECT secure.set_identity($1, $2);
+SELECT secure.reader_signature($1::xid8);
 ROLLBACK;
 ```
 
-`database/tests/test_access_control.sh` checks all of the following. After
-`SET LOCAL ROLE osiris_reader`, generated SQL cannot:
+3. On the original reader connection, bind the same ID, role and returned
+   signature. Only proceed if binding succeeds.
 
-- call `set_identity` or `set_config`
-- update `pg_settings`
-- read `public.*` or `secure_internal.*`
-- write anything, create tables or temporary tables
-- switch the transaction to read-write
+```sql
+SELECT secure.bind_reader_identity($1, $2, $3);
+<one validated SELECT>
+ROLLBACK;
+```
+
+Use bound parameters for each statement. Never expose the signature to the
+model, responses or logs. Roll back both transactions on errors and discard
+any connection whose cleanup fails. Never retry with a trusted login.
+The reader defaults to read-only. Explicit read-write transactions cannot
+bind an identity. The tests in `database/tests/test_reader_identity.sh` and
+`test_access_control.sh` cover separate logins, role resets, replay, pooled
+connection reuse and denied writes.
 
 ## What the database does NOT enforce (application responsibilities)
 
 Data-layer controls are only one layer. Security is not complete until the
 following rules are enforced in the services and tested end to end:
 
-- **Directory columns:** every role can see `status`, `department_id`,
-  `position_id`, `hire_date`, `manager_id`, `gender`, `contract_type` and
-  `fte` for all employees, because the README makes org-level headcount
-  questions open to everyone. The SQL validator must allow these columns only
-  in aggregates, and apply k ≥ 5 to groups such as gender, age or contract
-  breakdowns per small team. It must refuse per-person listings of other
-  employees' sensitive attributes. The output filter must also redact them.
+- **Routing statistics:** follow the table in "Statistics: which interface
+  the AI agent must use". The database refuses masked columns and withholds
+  small groups, but it cannot stop a scoped aggregate on a row-filtered view
+  (`salaries`, `leave_*`, ...) from being presented as a company figure.
+- **Residual k ≥ 5 risk:** each published figure covers at least 5 people,
+  but a caller can still subtract what they already know (their own row,
+  their reports) from a published total.
 - **Allowlists:** the validator accepts one `SELECT` statement only. It allows
   only `secure` objects and a function allowlist. It rejects `pg_*`,
   `current_setting`, `set_config`, `dblink`, `COPY`, `DO`, `CALL`, locking
@@ -158,6 +229,46 @@ following rules are enforced in the services and tested end to end:
 - **Secrets:** production needs real secrets (init enforces this). Rotate the
   role passwords by changing `.env` and re-running init. The identity key lives
   in the database and can be rotated with a new migration.
+
+## Web gateway tables (M1b)
+
+Migrations `0300_app_conversations.sql`, `0310_monitoring_interactions.sql` and
+`0320_interaction_languages.sql`. The latter adds nullable `detected_language`
+and `selected_language` to monitoring and stores `selected_language` on
+assistant messages for authorized conversation history. Earlier rows keep
+NULL values.
+
+Migration `0330_chat_turns.sql` raises the limits on message content,
+rewritten questions and SQL to 2,000,000 UTF-8 bytes per field. It enforces
+one answer per question and indexes pending turns by conversation and
+position. The gateway checks request IDs under the conversation row lock
+and reserves both positions before calling the AI service.
+
+Migration `0340_redacted_feedback.sql` allows up to 8,000 Unicode code points
+in `app.feedback.correction` to accommodate redaction markers. The gateway
+still enforces the 4,000-code-point input limit.
+
+| Table | Content | Key rules |
+|---|---|---|
+| `app.user_preferences` | long-term preference per employee (`answer_language`: fr, en or null) | FK to the HRIS employee |
+| `app.conversations` | one row per (channel, session_id, employee_id) | the same `session_id` used by two employees gives two conversations; `next_seq` allocates message order under a row lock |
+| `app.messages` | questions and answers | unique (conversation, seq); status pending, completed or failed; user messages carry no answer fields; an assistant message is completed and replies to a question; stored text is redacted |
+| `app.feedback` | jury and future UI feedback | `dedupe_key` unique (sha256), `submission_count`, `processing_status` (pending, learned, rejected, ignored, skipped, failed); a `message_id` always comes with its conversation |
+| `monitoring.interactions` | one row per official request | outcome, HTTP status, `ai_mode` (real or mock), latencies, counts, sanitized guardrail, policy, retrieval, SQL and timing details; model metrics only from the real service |
+
+Privileges (in `policies/020_grants.sql`, re-applied by every init):
+
+- `osiris_web`: SELECT, INSERT and UPDATE on `app.*` (no DELETE); SELECT and
+  INSERT on `monitoring.*` (append-only); full DML on `evaluation.*`. Default
+  privileges keep these rules for future tables.
+- `osiris_ai`, `osiris_reader` and `osiris_ingestion`: no access to `app`,
+  `monitoring` or `evaluation`. Generated SQL can never read conversations,
+  feedback or telemetry. The AI service receives history in the request
+  instead.
+- Foreign keys point to `public.employees`. `osiris_web` cannot read that
+  table, but the FK check still rejects unknown employees.
+
+`database/tests/test_app_schema.sh` checks all of the above (26 checks).
 
 ## Tests
 

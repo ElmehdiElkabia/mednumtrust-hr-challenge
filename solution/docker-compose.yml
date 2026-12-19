@@ -5,16 +5,20 @@
 #   cp .env.example .env        # optional: development defaults are built in
 #   docker compose up
 #
-# Milestone M1a services:
+# Services:
 #   db    PostgreSQL 16 + pgvector (persistent volume, never published on host)
 #   init  one-shot, idempotent initialization (roles, migrations, HRIS import,
 #         protected views, verification); exits 0 when the database is ready
+#   web   Next.js UI + official API (POST /chat, POST /feedback) on port 8000,
+#         the ONLY published port
 #
-# Future services (later milestones): web (Next.js, the only published port,
-# 8000), agents (FastAPI, internal 8001), ingest and eval (compose profiles).
+# The AI service (apps/agents, Developer 2, internal port 8001) is not part of
+# this file yet. Until it is, web reports "not ready" and /chat answers 503.
+# Development with the synthetic stub (never used by the jury):
+#   docker compose -f docker-compose.yml -f compose.stub.yml up -d --build
 #
 # Do NOT add a docker-compose.override.yml: Compose loads it automatically,
-# including on the jury machine. Use `-f compose.dev.yml` style files instead.
+# including on the jury machine. Use explicit `-f compose.*.yml` files instead.
 # =============================================================================
 name: osiris
 
@@ -61,6 +65,7 @@ services:
       OSIRIS_ENVIRONMENT: ${OSIRIS_ENVIRONMENT:-development}
       OSIRIS_WEB_DB_PASSWORD: ${OSIRIS_WEB_DB_PASSWORD:-dev-only-change-me-web}
       OSIRIS_AI_DB_PASSWORD: ${OSIRIS_AI_DB_PASSWORD:-dev-only-change-me-ai}
+      OSIRIS_READER_DB_PASSWORD: ${OSIRIS_READER_DB_PASSWORD:-dev-only-change-me-reader}
       OSIRIS_INGESTION_DB_PASSWORD: ${OSIRIS_INGESTION_DB_PASSWORD:-dev-only-change-me-ingestion}
     volumes:
       - ./database:/osiris/database:ro
@@ -68,10 +73,77 @@ services:
       - ../data/hris:/osiris/data/hris:ro
     networks: [backend]
 
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: osiris-web:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    environment:
+      OSIRIS_ENVIRONMENT: ${OSIRIS_ENVIRONMENT:-development}
+      OSIRIS_JURY_MODE: ${OSIRIS_JURY_MODE:-true}
+      OSIRIS_LOG_LEVEL: ${OSIRIS_LOG_LEVEL:-info}
+      # Runtime role osiris_web only (never the bootstrap superuser).
+      OSIRIS_DB_HOST: db
+      OSIRIS_DB_PORT: "5432"
+      OSIRIS_DB_NAME: ${POSTGRES_DB:-mednumtrust}
+      OSIRIS_DB_USER: osiris_web
+      OSIRIS_DB_PASSWORD: ${OSIRIS_WEB_DB_PASSWORD:-dev-only-change-me-web}
+      OSIRIS_AI_SERVICE_URL: ${OSIRIS_AI_SERVICE_URL:-http://agents:8001}
+      OSIRIS_AI_MODE: ${OSIRIS_AI_MODE:-real}
+      OSIRIS_INTERNAL_API_TOKEN: ${OSIRIS_INTERNAL_API_TOKEN:-dev-only-change-me-internal-token}
+      OSIRIS_AI_CHAT_TIMEOUT_MS: ${OSIRIS_AI_CHAT_TIMEOUT_MS:-50000}
+      OSIRIS_AI_FEEDBACK_TIMEOUT_MS: ${OSIRIS_AI_FEEDBACK_TIMEOUT_MS:-20000}
+      OSIRIS_AI_HEALTH_TIMEOUT_MS: ${OSIRIS_AI_HEALTH_TIMEOUT_MS:-2000}
+      OSIRIS_WORK_EMAIL_DOMAINS: ${OSIRIS_WORK_EMAIL_DOMAINS:-mednumtrust.com}
+      OSIRIS_ALLOWED_LINK_HOSTS: ${OSIRIS_ALLOWED_LINK_HOSTS:-}
+    ports:
+      # Official API for the jury: http://<host>:8000/chat
+      - "${OSIRIS_WEB_PORT:-8000}:8000"
+    networks: [backend, edge]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  # --- Future real AI service (Developer 2). Add when apps/agents/Dockerfile
+  # exists. Web liveness stays independent of AI availability.
+  #
+  # agents:
+  #   build: { context: ., dockerfile: apps/agents/Dockerfile }
+  #   restart: unless-stopped
+  #   depends_on: { init: { condition: service_completed_successfully } }
+  #   environment:
+  #     OSIRIS_INTERNAL_API_TOKEN: ${OSIRIS_INTERNAL_API_TOKEN:-dev-only-change-me-internal-token}
+  #     OSIRIS_AI_DB_PASSWORD: ${OSIRIS_AI_DB_PASSWORD:-dev-only-change-me-ai}
+  #     OSIRIS_READER_DB_PASSWORD: ${OSIRIS_READER_DB_PASSWORD:-dev-only-change-me-reader}
+  #     LLM_PROVIDER: ${LLM_PROVIDER:-}   # ... and the other LLM_* settings
+  #   networks: [backend, ai_egress]   # see OSIRIS_AI_NETWORK_INTERNAL below
+  #   # Probe GET http://127.0.0.1:8001/health for liveness.
+  #   # no `ports:` — internal only
+
 networks:
   backend:
-    # No route to the internet or the host: db and init need neither.
+    # No route to the internet or the host: db, init, agents-stub need neither.
     internal: true
+  # Reserved for the real AI service. Only hosted providers need outbound access.
+  ai_egress:
+    driver: bridge
+    internal: ${OSIRIS_AI_NETWORK_INTERNAL:-true}
+  edge:
+    # Only web joins this network, so its port can be published.
+    driver: bridge
 
 volumes:
   pgdata:

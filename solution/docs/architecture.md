@@ -1,15 +1,16 @@
-# OSIRIS architecture (target, and what exists after M1a)
+# OSIRIS architecture (target, and what exists after M1b)
 
 ```
-jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)          [M1b]
+jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)          [M1b ✔]
                                  │  POST /chat, POST /feedback (official contract)
-                                 │  sessions, memory, feedback storage, monitoring
-                                 │  identity normalisation, safe fallbacks
-                                 ▼  internal network only, X-Internal-Token
+                                 │  identity check, sessions, memory, feedback storage,
+                                 │  output gate, telemetry, /api/health, /api/ready
+                                 ▼  internal network only, X-Internal-Token, mode check
                                agents (FastAPI, apps/agents)     [Developer 2]
                                  │  router, NL2SQL, RAG, guardrails, learning
+                                 │  (until then: tools/agents-stub, development only)
                                  ▼
-                               db (PostgreSQL 16 + pgvector)     [M1a ✔]
+                               db (PostgreSQL 16 + pgvector)     [M1a ✔, app tables M1b ✔]
                                  public (HRIS, unreachable) · secure (protected views)
                                  app · knowledge · nl2sql · learning · monitoring · evaluation
 ```
@@ -19,6 +20,7 @@ jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)          [M1b]
 | Area | Owner | Path |
 |---|---|---|
 | Next.js UI and API gateway, sessions, memory storage, monitoring UI | Developer 1 | `apps/web` |
+| Development AI stub (temporary) | Developer 1 | `tools/agents-stub`, `compose.stub.yml` |
 | Database, roles, protected views, migrations 0001–0499 | Developer 1 | `database/` |
 | Compose, CI, scripts | Developer 1 | `docker-compose.yml`, `scripts/` |
 | Shared contracts | both (changes reviewed by both) | `contracts/` |
@@ -46,7 +48,36 @@ jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)          [M1b]
 - **No `docker-compose.override.yml`,** because Compose would load it
   automatically on the jury machine.
 
-## LLM provider (not part of M1a)
+## Decisions (M1b)
+
+- **Thin routes, testable services.** Route handlers only parse HTTP. The
+  chat, feedback and readiness services take their dependencies (database, AI
+  client, logger) as parameters, so tests can run them against PostgreSQL
+  with a scripted AI.
+- **One AI seam.** `AiService` is the only way to reach the AI. The stub and
+  `apps/agents` use the same HTTP contract, so switching between them is
+  configuration only.
+- **Honest errors.** Assistant decisions are HTTP 200. Infrastructure failures
+  are 5xx with a sanitized body, never a fake answer (see `docs/web.md`).
+- **Mock can never pass as real.** The AI service declares its mode in
+  `/health`. `apps/web` refuses a mismatch, production refuses mock, and
+  telemetry is labelled `ai_mode`, with no model metrics for mock traffic.
+- **No connection held during inference.** Two short transactions surround
+  the AI call.
+- **One migration system.** SQL files in `database/migrations`, applied by
+  `init`. Drizzle is only a typed query builder, and a test detects drift.
+- **Contracts are code.** The web gateway validates every request and response
+  against the shared JSON Schemas with Ajv, and its TypeScript types are
+  generated from them.
+- **Compose networks.** `backend` is internal. Only `web` joins `edge` and
+  publishes port 8000. The future real AI service also joins `ai_egress`,
+  internal unless `OSIRIS_AI_NETWORK_INTERNAL=false` enables outbound access.
+  PostgreSQL, init and the stub stay on `backend` only.
+- **Explicit overlays.** `compose.stub.yml` (development stub) and
+  `scripts/compose.test.yml` (tests) are always passed with `-f`. No
+  `docker-compose.override.yml`.
+
+## LLM provider (not part of M1a or M1b)
 
 The provider is configurable through `LLM_PROVIDER`, `LLM_BASE_URL`,
 `LLM_MODEL` and `LLM_API_KEY`. Development may use a hosted API where

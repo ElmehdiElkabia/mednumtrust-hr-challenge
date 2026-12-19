@@ -2,27 +2,54 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.osiris.local/v0/internal/error.schema.json",
   "title": "Internal service error (between apps/web and apps/agents only)",
-  "description": "Body of any non-2xx response from apps/agents. apps/web NEVER forwards it to an official API caller: the official /chat endpoint answers HTTP 200 with a valid chat response (safe fallback answer, no `error` key) because the evaluator scores responses containing `error` as 0. `message` must be safe to log (no PII, no secrets, no stack traces).",
+  "description": "Body of any non-2xx response from apps/agents. apps/web never forwards it as-is to an official API caller: it maps it to a sanitized official error response (official/error-response.schema.json) with a non-2xx status (timeout 504, unavailable 503, invalid or rejected 502). It never turns an infrastructure failure into a fake answer, refusal or abstention. `message` must be safe to log (no PII, no secrets, no stack traces).",
   "type": "object",
-  "required": ["contract_version", "error"],
+  "required": [
+    "contract_version",
+    "error"
+  ],
   "properties": {
-    "contract_version": { "const": "0" },
+    "contract_version": {
+      "const": "0"
+    },
     "error": {
       "type": "object",
-      "required": ["code", "message", "retryable"],
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
       "properties": {
         "code": {
           "type": "string",
-          "enum": ["bad_request", "unauthorized", "not_found", "timeout", "upstream_unavailable", "internal"]
+          "enum": [
+            "bad_request",
+            "unauthorized",
+            "not_found",
+            "timeout",
+            "upstream_unavailable",
+            "internal"
+          ]
         },
-        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "retryable": { "type": "boolean" },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "retryable": {
+          "type": "boolean"
+        },
         "request_id": {
-          "oneOf": [{ "type": "null" }, { "$ref": "../common.schema.json#/$defs/uuid" }]
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "../common.schema.json#/$defs/uuid"
+            }
+          ]
         }
-      },
-      "additionalProperties": false
+      }
     }
-  },
-  "additionalProperties": false
+  }
 }

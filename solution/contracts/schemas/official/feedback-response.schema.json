@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.osiris.local/v0/official/feedback-response.schema.json",
   "title": "POST /feedback response (OSIRIS convention)",
-  "description": "README §4 does not specify a response body; the harness ignores it. OSIRIS returns HTTP 200 with {\"ok\": true} (same as tools/mock_bot.py) once feedback is stored and processed, plus the stored feedback id.",
+  "description": "README §4 does not specify a response body; the harness ignores it. `ok: true` means the feedback is stored. `learning_status` reports what the AI service actually decided, never more: learned / rejected / ignored (HTTP 200, processed synchronously before responding, so a learned correction is available to the next request); skipped (HTTP 200, no message of this session and user to learn from); not_processed (HTTP 202, stored but the AI service was unavailable; resubmitting the identical feedback retries); pending (HTTP 202, the identical feedback is already being processed).",
   "type": "object",
-  "required": ["ok"],
+  "required": ["ok", "feedback_id", "learning_status"],
   "properties": {
     "ok": { "type": "boolean" },
     "feedback_id": {
@@ -12,6 +12,10 @@
         { "type": "null" },
         { "$ref": "../common.schema.json#/$defs/uuid" }
       ]
+    },
+    "learning_status": {
+      "type": "string",
+      "enum": ["learned", "rejected", "ignored", "skipped", "not_processed", "pending"]
     }
   },
   "additionalProperties": false

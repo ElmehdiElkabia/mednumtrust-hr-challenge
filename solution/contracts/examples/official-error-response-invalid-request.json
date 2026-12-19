@@ -1,0 +1,20 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "HTTP 400 for a request that does not match the official contract. Details give paths and rules only, never submitted values.",
+  "schema": "official/error-response.schema.json",
+  "valid": true,
+  "payload": {
+    "error": {
+      "code": "invalid_request",
+      "message": "The request body does not match the API contract.",
+      "request_id": "00000000-0000-4000-8000-0000000000b2",
+      "retryable": false,
+      "details": [
+        {
+          "path": "/user/employee_id",
+          "rule": "type"
+        }
+      ]
+    }
+  }
+}

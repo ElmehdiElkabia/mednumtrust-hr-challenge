@@ -1,0 +1,142 @@
+# Handoff for Developer 2 — integrating `apps/agents` (after milestone M1b)
+
+The web gateway is ready. It already calls an AI service over HTTP; today that
+service is the development stub. Your FastAPI service replaces it with
+**no change in `apps/web`**: only configuration changes.
+
+## What your service must expose (internal port 8001)
+
+| Method and path | Request schema | Response schema | Notes |
+|---|---|---|---|
+| `POST /v1/chat` | `internal/agents-chat-request` | `internal/agents-chat-response` | HTTP 200 for every assistant decision (answer, refusal, clarification, abstention) |
+| `POST /v1/feedback/learn` | `internal/feedback-process-request` | `internal/feedback-process-response` | synchronous; decide `learned`, `rejected` or `ignored` |
+| `GET /health` | — | `internal/service-health` | liveness; **must report `"mode": "real"`** |
+| `GET /ready` | — | `internal/service-health` | readiness (model reachable, DB reachable); 503 when not ready |
+
+Schemas are in `solution/contracts/schemas/internal/`, with synthetic examples
+in `solution/contracts/examples/`.
+
+### Headers you receive
+
+- `X-Internal-Token`: compare it with `OSIRIS_INTERNAL_API_TOKEN` in constant
+  time. Answer 401 when it is wrong.
+- `X-Request-Id`: a UUID. Put it in your logs and in `internal/error` bodies.
+
+### Rules `apps/web` enforces on your answers
+
+- The gateway discards additional metadata. When using FastAPI with
+  `exclude_none=True`, you may omit null `sql`, `sql_result`,
+  `rewritten_question` and feedback `reason`. Keep the chat envelope,
+  including `telemetry` and `memory_updates`. Missing required fields,
+  wrong types and invalid SQL results still produce **502**.
+- For partial outages, use HTTP 200 with `"status": "degraded", "ready": true`
+  only when the service can answer requests. Otherwise return 503 on
+  `/ready`. See [AI availability](../contracts/README.md#ai-availability).
+- `response.message_id` must equal the request's `message_id`. Otherwise **502**.
+- `/health` must report the configured mode. `apps/web` runs with
+  `OSIRIS_AI_MODE=real`, so a service that reports `mock` (or the stub) gets
+  **503 `ai_mode_mismatch`**.
+- The default chat budget is 50 s (`OSIRIS_AI_CHAT_TIMEOUT_MS`), including
+  mode checks and retries. Chat timeouts return **504**. Health checks get
+  2 s (`OSIRIS_AI_HEALTH_TIMEOUT_MS`). Feedback gets 20 s
+  (`OSIRIS_AI_FEEDBACK_TIMEOUT_MS`). A learning timeout after storage
+  returns **202** with `not_processed`.
+- Errors: send `internal/error` with a non-2xx status. `apps/web` maps 5xx to
+  503, 504 to 504, 401/403 and other 4xx to 502. **Never** encode an
+  infrastructure failure as a refusal or an abstention, and never encode a
+  refusal as an error.
+- Chat is retried once only if the connection could not be made. Feedback
+  learning is never retried, so make `/v1/feedback/learn` safe against
+  duplicates by `feedback_id` anyway.
+- The output gate runs after you: dangerous SQL or restricted values make
+  `apps/web` replace your answer with a policy refusal. Treat that as a bug
+  signal on your side; your own guardrails should catch it first.
+
+### What you receive
+
+- `user`: `{employee_id, role}`, already verified against the HRIS (an active
+  or on-leave employee) and normalised (unknown roles become `employee`). Use it for
+  `secure.set_identity()`. Never take identity from `message`.
+- `history`: up to 20 earlier messages of this session, oldest first, already
+  filtered to turns of the same or a lower role. The current question is not
+  included. Assistant items carry `message_id`, `route`, `sql`, `refused` and
+  `rewritten_question`.
+- `preferences.answer_language` contains the saved language (`fr`, `en` or
+  `null`) with any explicit current instruction applied for this turn.
+  Return `memory_updates.preferences.answer_language` only for a lasting
+  change. An explicit `null` clears it. Omit the field to keep it unchanged.
+- Report the input language in `telemetry.detected_language` when available.
+  Omit it or use `null` when unknown, even if the answer language is known.
+- `reference_date`: always `2026-12-01`.
+
+### What you return in `telemetry`
+
+Report only real values. `llm` must be `null` when no model was called.
+`apps/web` stores `route`, `guardrails`, `retrieval`, `sql`, `timings_ms` and
+`llm` (provider, model, calls, tokens, cost) in `monitoring.interactions`.
+Nothing is estimated on our side.
+
+## Feedback learning
+
+- `apps/web` stores the feedback first, then calls you **before** answering the
+  jury. The harness waits only about 2 s before asking follow-up questions,
+  so make learning fast, or at least make the knowledge available before you
+  return `learned`.
+- Return `learned` only if the correction was validated **and** stored.
+  Otherwise return `rejected` (with a short `reason`) or `ignored`.
+- A correction must never change access rules, business rules or database
+  permissions.
+- You get the original question, answer, route and SQL in `original`. The
+  `correction` is already redacted (NIR, IBAN, phone, personal e-mail and
+  secrets become `[REDACTED]`). Allow up to 8,000 Unicode code points in the
+  internal request because redaction can expand a 4,000-code-point input.
+
+## Database
+
+- Keep separate `osiris_ai` and `osiris_reader` pools. Only the reader executes
+  generated SQL. Follow the [transaction sequence](database.md#running-generated-sql-required-pattern-for-appsagents)
+  to bind the verified caller to a single reader transaction.
+- Statistics questions: use the interface listed for the user's role in
+  `docs/database.md`, section "Statistics: which interface the AI agent must
+  use". SQLSTATE 42501 `OSIRIS_RESTRICTED` and `suppressed = true` both mean
+  "not available": say so, do not retry another way.
+- You cannot read `app.*` (conversations, feedback) or `monitoring.*`. This is
+  intentional; history and preferences arrive in the request.
+
+## Plugging your service into Compose
+
+1. Create `apps/agents/Dockerfile` (non-root user, no secrets in the image).
+2. In `solution/docker-compose.yml`, enable the `agents` template and add
+   its liveness probe. Web can start independently and reports AI availability
+   through `/api/ready`.
+3. Keep `agents` on `backend` and `ai_egress` with no published ports.
+   Both networks are internal by default. For a hosted model, set
+   `OSIRIS_AI_NETWORK_INTERNAL=false` in `solution/.env` before running Compose.
+   This enables general outbound access on `ai_egress`. Provide model
+   credentials only to `agents`.
+4. Do not change `OSIRIS_AI_SERVICE_URL` (already `http://agents:8001`) or
+   `OSIRIS_AI_MODE` (already `real`).
+5. Then `docker compose up --build` is the single jury command again.
+
+## How to test your service against the gateway
+
+```bash
+bash solution/scripts/test-contracts.sh         # your payloads vs the schemas
+cd solution && docker compose up -d --build      # with your agents service enabled
+curl -s localhost:8000/api/ready                 # expect {"status":"ready","ai_mode":"real",...}
+curl -s localhost:8000/chat -H 'content-type: application/json' \
+  -d '{"session_id":"t1","user":{"employee_id":35,"role":"employee"},"message":"Combien de jours de télétravail par semaine ?"}'
+python3 eval/evaluate.py --questions eval/questions_dev.jsonl --config eval/eval_config.json \
+  --db data/hris/mednumtrust_hr.db --endpoint http://localhost:8000 --team osiris --out results   # run from the repo root
+```
+
+The gateway suite (`bash solution/scripts/test-web.sh`) keeps using the stub.
+Run it after changes to the contracts.
+
+## Questions to agree on together
+
+- The model provider for the jury (hosted API or Ollama) and its egress network.
+- Which additional retrieval and SQL metrics should be persisted. Only fields
+  declared in the schema are retained.
+- Whether `/ready` should fail when the model provider is unreachable (we
+  recommend yes).

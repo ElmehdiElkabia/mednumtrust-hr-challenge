@@ -33,6 +33,13 @@ BEGIN
       ('runtime roles with dangerous attrs', (SELECT count(*) FROM pg_catalog.pg_roles
                                                 WHERE rolname IN ('osiris_admin','osiris_web','osiris_ai','osiris_ingestion','osiris_reader')
                                                   AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)), 0),
+      ('reader role memberships',           (SELECT count(*) FROM pg_catalog.pg_auth_members
+                                                WHERE member = 'osiris_reader'::regrole OR roleid = 'osiris_reader'::regrole), 0),
+      ('reader can issue identities',        (SELECT count(*) FROM pg_catalog.pg_proc
+                                                WHERE oid IN ('secure.set_identity(integer,text)'::regprocedure,
+                                                              'secure.reader_signature(xid8)'::regprocedure,
+                                                              'secure_internal.identity_mac(text,text,xid8)'::regprocedure)
+                                                  AND has_function_privilege('osiris_reader', oid, 'EXECUTE')),                0),
       ('objects owned by runtime roles',     (SELECT count(*) FROM pg_catalog.pg_class cl JOIN pg_catalog.pg_roles r ON r.oid = cl.relowner
                                                 WHERE r.rolname IN ('osiris_web','osiris_ai','osiris_ingestion','osiris_reader')), 0),
       ('secure views on restricted tables',  (SELECT count(*) FROM information_schema.view_table_usage

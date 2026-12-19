@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/official/error-response.schema.json",
+  "title": "Official API error response (OSIRIS convention)",
+  "description": "Body of every non-2xx response from POST /chat and POST /feedback. Valid assistant decisions (answers, refusals, clarifications, abstentions) are ALWAYS HTTP 200 chat responses; this body is used only for malformed requests (4xx) and real infrastructure failures (5xx). Infrastructure failures are never disguised as answers, refusals or abstentions: the official harness records a non-2xx as an error for that single item and continues. `message` is safe to show (no stack traces, no internal hosts, no secrets).",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "request_id", "retryable"],
+      "properties": {
+        "code": {
+          "description": "HTTP mapping: invalid_json/invalid_request/message_too_long 400; forbidden_identity 403; not_found/message_not_found/official_api_disabled 404; payload_too_large 413; unsupported_media_type 415; internal_error 500; ai_invalid_response 502; ai_unavailable/ai_mode_mismatch/database_unavailable 503; ai_timeout 504.",
+          "type": "string",
+          "enum": [
+            "invalid_json",
+            "invalid_request",
+            "message_too_long",
+            "forbidden_identity",
+            "not_found",
+            "message_not_found",
+            "official_api_disabled",
+            "payload_too_large",
+            "unsupported_media_type",
+            "internal_error",
+            "ai_invalid_response",
+            "ai_unavailable",
+            "ai_mode_mismatch",
+            "database_unavailable",
+            "ai_timeout"
+          ]
+        },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "request_id": { "$ref": "../common.schema.json#/$defs/uuid" },
+        "retryable": { "type": "boolean" },
+        "details": {
+          "description": "Optional validation details for 400 responses: JSON pointers and rule names only, never submitted values.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["path", "rule"],
+            "properties": {
+              "path": { "type": "string", "maxLength": 200 },
+              "rule": { "type": "string", "maxLength": 100 }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -4,7 +4,7 @@
 --
 --   role              | reads                                   | writes
 --   ------------------+-----------------------------------------+-------------------------------
---   osiris_web        | secure.*, knowledge.*, learning.*,      | app.*, monitoring.*, evaluation.*
+--   osiris_web        | secure.*, knowledge.*, learning.*,      | app.* (no DELETE), monitoring.* (SELECT, INSERT), evaluation.*
 --                     | osiris_meta.schema_migrations           |
 --   osiris_ai         | secure.*, knowledge.*, nl2sql.*         | learning.*
 --   osiris_ingestion  | knowledge.*, nl2sql.*                   | knowledge.*, nl2sql.*
@@ -27,16 +27,43 @@ REVOKE ALL ON ALL TABLES IN SCHEMA secure FROM PUBLIC, osiris_web, osiris_ai, os
 GRANT SELECT ON ALL TABLES IN SCHEMA secure TO osiris_web, osiris_ai, osiris_reader;
 REVOKE ALL ON FUNCTION secure.set_identity(integer, text) FROM PUBLIC, osiris_reader, osiris_ingestion;
 GRANT EXECUTE ON FUNCTION secure.set_identity(integer, text) TO osiris_web, osiris_ai;
+REVOKE ALL ON FUNCTION secure.reader_signature(xid8) FROM PUBLIC, osiris_reader, osiris_web, osiris_ingestion;
+GRANT EXECUTE ON FUNCTION secure.reader_signature(xid8) TO osiris_ai;
+REVOKE ALL ON FUNCTION secure.bind_reader_identity(integer, text, text) FROM PUBLIC, osiris_ai, osiris_web, osiris_ingestion;
+GRANT EXECUTE ON FUNCTION secure.bind_reader_identity(integer, text, text) TO osiris_reader;
+-- View functions require EXECUTE even without schema USAGE. Only the
+-- verifier can run for callers. Signing remains private to the owner.
+REVOKE ALL ON FUNCTION secure_internal.identity_mac(text, text, xid8)
+  FROM PUBLIC, osiris_web, osiris_ai, osiris_reader, osiris_ingestion;
+REVOKE ALL ON FUNCTION secure_internal.verified_identity() FROM PUBLIC, osiris_ingestion;
+GRANT EXECUTE ON FUNCTION secure_internal.verified_identity() TO osiris_web, osiris_ai, osiris_reader;
+-- Called inside secure.employees (views run functions with the caller's
+-- EXECUTE privilege). It only raises 42501; no schema USAGE is granted.
+REVOKE ALL ON FUNCTION secure_internal.restricted_value(text, integer) FROM PUBLIC, osiris_ingestion;
+GRANT EXECUTE ON FUNCTION secure_internal.restricted_value(text, integer) TO osiris_web, osiris_ai, osiris_reader;
 
 -- --- extensions (pgvector types and operators) --------------------------------
 GRANT USAGE ON SCHEMA extensions TO osiris_web, osiris_ai, osiris_ingestion;
 
 -- --- Developer 1 schemas: app, monitoring, evaluation -----------------------
+-- app        : conversations, messages, preferences, feedback. No DELETE until a
+--              conversation-management feature needs it (M1b).
+-- monitoring : append-only telemetry (SELECT, INSERT).
+-- evaluation : benchmark runs (full read/write).
+-- No other runtime role (osiris_ai, osiris_reader, osiris_ingestion) may read
+-- app or monitoring: private conversations never reach generated SQL.
 GRANT USAGE ON SCHEMA app, monitoring, evaluation TO osiris_web;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app, monitoring, evaluation TO osiris_web;
+REVOKE ALL ON SCHEMA app, monitoring, evaluation FROM PUBLIC, osiris_ai, osiris_reader, osiris_ingestion;
+REVOKE ALL ON ALL TABLES IN SCHEMA app, monitoring, evaluation FROM PUBLIC, osiris_web, osiris_ai, osiris_reader, osiris_ingestion;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA app TO osiris_web;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA monitoring TO osiris_web;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA evaluation TO osiris_web;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app, monitoring, evaluation TO osiris_web;
-ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA app, monitoring, evaluation
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO osiris_web;
+ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA app REVOKE DELETE ON TABLES FROM osiris_web;
+ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA app GRANT SELECT, INSERT, UPDATE ON TABLES TO osiris_web;
+ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA monitoring REVOKE UPDATE, DELETE ON TABLES FROM osiris_web;
+ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA monitoring GRANT SELECT, INSERT ON TABLES TO osiris_web;
+ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA evaluation GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO osiris_web;
 ALTER DEFAULT PRIVILEGES FOR ROLE osiris_admin IN SCHEMA app, monitoring, evaluation
   GRANT USAGE, SELECT ON SEQUENCES TO osiris_web;
 

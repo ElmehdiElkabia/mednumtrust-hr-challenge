@@ -33,7 +33,7 @@ expect_eq "NULL termination_date imported as NULL (not empty string)" 195 \
   "$(super_val "SELECT count(*) FROM public.employees WHERE termination_date IS NULL")"
 expect_eq "pgvector installed in schema extensions" "extensions" \
   "$(super_val "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")"
-expect_eq "vector type usable" "3" "$(super_val "SELECT vector_dims('[1,2,3]'::extensions.vector)")"
+expect_eq "vector type usable" "3" "$(super_val "SELECT extensions.vector_dims('[1,2,3]'::extensions.vector)")"
 expect_eq "OSIRIS schemas exist" 9 \
   "$(super_val "SELECT count(*) FROM pg_namespace WHERE nspname IN ('app','secure','secure_internal','knowledge','nl2sql','learning','monitoring','evaluation','osiris_meta')")"
 

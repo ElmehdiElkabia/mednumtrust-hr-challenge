@@ -1,0 +1,14 @@
+# Build context is solution/: send only what the web image needs.
+*
+!contracts/schemas/**
+!apps/web/**
+apps/web/node_modules
+apps/web/.next
+apps/web/coverage
+# Tests run on the host (scripts/test-web.sh); they are not part of the image.
+apps/web/tests
+apps/web/vitest.config.ts
+apps/web/tsconfig.tsbuildinfo
+apps/web/next-env.d.ts
+**/.env
+**/.env.*

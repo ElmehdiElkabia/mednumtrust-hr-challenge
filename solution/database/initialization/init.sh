@@ -32,9 +32,12 @@ fail() { log "ERROR: $*"; exit 1; }
 psql_value() { psql -X -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 
 # --- 1. Configuration ----------------------------------------------------------
-secret_vars=(POSTGRES_SUPERUSER_PASSWORD OSIRIS_WEB_DB_PASSWORD OSIRIS_AI_DB_PASSWORD OSIRIS_INGESTION_DB_PASSWORD)
+secret_vars=(POSTGRES_SUPERUSER_PASSWORD OSIRIS_WEB_DB_PASSWORD OSIRIS_AI_DB_PASSWORD OSIRIS_READER_DB_PASSWORD OSIRIS_INGESTION_DB_PASSWORD)
 for v in "${secret_vars[@]}"; do
   [[ -n "${!v:-}" ]] || fail "$v is empty"
+done
+for v in POSTGRES_SUPERUSER_PASSWORD OSIRIS_WEB_DB_PASSWORD OSIRIS_AI_DB_PASSWORD OSIRIS_INGESTION_DB_PASSWORD; do
+  [[ "$OSIRIS_READER_DB_PASSWORD" != "${!v}" ]] || fail "OSIRIS_READER_DB_PASSWORD must be distinct from $v"
 done
 if [[ "${OSIRIS_ENVIRONMENT:-development}" == "production" ]]; then
   for v in "${secret_vars[@]}"; do
@@ -112,6 +115,7 @@ trap 'rm -f "$plan"' EXIT
   echo '\set ON_ERROR_STOP on'
   echo '\getenv osiris_web_password OSIRIS_WEB_DB_PASSWORD'
   echo '\getenv osiris_ai_password OSIRIS_AI_DB_PASSWORD'
+  echo '\getenv osiris_reader_password OSIRIS_READER_DB_PASSWORD'
   echo '\getenv osiris_ingestion_password OSIRIS_INGESTION_DB_PASSWORD'
   echo 'BEGIN;'
   echo "SELECT pg_advisory_xact_lock(hashtext('osiris-init')) \\g /dev/null"

@@ -50,6 +50,7 @@ rand() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
   echo "POSTGRES_SUPERUSER_PASSWORD=test-$(rand)"
   echo "OSIRIS_WEB_DB_PASSWORD=test-$(rand)"
   echo "OSIRIS_AI_DB_PASSWORD=test-$(rand)"
+  echo "OSIRIS_READER_DB_PASSWORD=test-$(rand)"
   echo "OSIRIS_INGESTION_DB_PASSWORD=test-$(rand)"
   echo "OSIRIS_ENVIRONMENT=test"
 } >"$WORK/test.env"
@@ -86,7 +87,7 @@ fi
 
 # --- 2. Startup and first initialization ----------------------------------------
 step "Startup and first initialization"
-image="$(P config --images | head -n1)"
+image="$(P config --images | grep -m1 '^pgvector/')"  # web is built locally and not needed here
 docker image inspect "$image" >/dev/null 2>&1 || { echo "pulling $image ..."; docker pull -q "$image" >/dev/null || { echo "cannot pull $image: database tests cannot run" >&2; exit 3; }; }
 if out="$(P up -d --wait db 2>&1)"; then pass "db container healthy"; else fail "db startup" "$out"; exit 1; fi
 t0=$(date +%s)
@@ -107,7 +108,7 @@ run_db_tests() {
 }
 out="$(run_db_tests)"; st=$?
 printf '%s\n' "$out"
-inner_line="$(grep -E '^(baseline|access control): ' <<<"$out" | paste -sd ';' -)"
+inner_line="$(grep -E '^(baseline|access control|reader identity|app schema|employee privacy|aggregate privacy): ' <<<"$out" | paste -sd ';' -)"
 if (( st == 0 )); then pass "in-container suites: $inner_line"; else fail "in-container suites: $inner_line"; fi
 
 # --- 4. Idempotency ------------------------------------------------------------
@@ -125,8 +126,9 @@ done
 [[ "$(sql "SELECT (SELECT count(*) FROM public.employees) || '/' || (SELECT count(*) FROM public.salaries) || '/' || (SELECT count(*) FROM public.leave_requests)")" == "$data_before" ]] && pass "no duplicate rows after repeated init ($data_before)" || fail "row counts changed after repeated init"
 
 # --- 5. The documented startup command: docker compose up ------------------------
-step "docker compose up (documented startup path)"
-if out="$(P up -d 2>&1)" && P wait init >/dev/null 2>&1; then
+step "docker compose up (documented startup path, database services)"
+# web has its own suite (scripts/test-web.sh); only db + init are started here.
+if out="$(P up -d db init 2>&1)" && P wait init >/dev/null 2>&1; then
   code="$(docker inspect -f '{{.State.ExitCode}}' "$(P ps -aq init | head -n1)")"
   [[ "$code" == "0" ]] && pass "compose up: init exited 0 against the existing database" || fail "compose up: init exit code '$code'" "$(P logs init 2>&1)"
 else
@@ -186,6 +188,19 @@ out="$(run_init -e OSIRIS_ENVIRONMENT=production -e OSIRIS_AI_DB_PASSWORD=short)
 (( st != 0 )) && grep -q "at least 16" <<<"$out" && pass "production mode refuses short secrets" || fail "production length check" "$out"
 out="$(run_init -e OSIRIS_AI_DB_PASSWORD=)"; st=$?
 (( st != 0 )) && grep -q "is empty" <<<"$out" && pass "empty secret refused" || fail "empty secret check" "$out"
+
+out="$(run_init -e OSIRIS_ENVIRONMENT=production -e OSIRIS_READER_DB_PASSWORD=dev-only-change-me-reader)"; st=$?
+(( st != 0 )) && grep -q "OSIRIS_READER_DB_PASSWORD still uses" <<<"$out" && pass "production refuses default reader password" || fail "reader production secret check" "$out"
+out="$(run_init -e OSIRIS_AI_DB_PASSWORD=duplicate -e OSIRIS_READER_DB_PASSWORD=duplicate)"; st=$?
+(( st != 0 )) && grep -q "must be distinct" <<<"$out" && pass "reader password cannot equal trusted password" || fail "reader credential separation" "$out"
+
+# Existing volumes used to grant the AI login SET ROLE. Exercise that upgrade.
+sql "GRANT osiris_reader TO osiris_ai WITH INHERIT FALSE, SET TRUE"
+if out="$(run_init)" && [[ "$(sql "SELECT pg_has_role('osiris_ai','osiris_reader','MEMBER')")" == "f" ]]; then
+  pass "re-init removes legacy reader membership"
+else
+  fail "legacy role upgrade" "$out"
+fi
 
 # 7e. The suite still passes after all of the above (nothing was damaged).
 out="$(run_db_tests)"; st=$?

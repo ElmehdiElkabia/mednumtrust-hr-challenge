@@ -3,7 +3,7 @@
 -- EVERY init, inside the single init transaction. Must stay idempotent.
 --
 -- Expects psql variables (loaded by init.sh with \getenv, never on argv):
---   osiris_web_password, osiris_ai_password, osiris_ingestion_password
+--   osiris_web_password, osiris_ai_password, osiris_reader_password, osiris_ingestion_password
 -- =============================================================================
 
 -- --- Roles ------------------------------------------------------------------
@@ -30,12 +30,15 @@ ALTER ROLE osiris_web       PASSWORD :'osiris_web_password';
 ALTER ROLE osiris_ai        PASSWORD :'osiris_ai_password';
 ALTER ROLE osiris_ingestion PASSWORD :'osiris_ingestion_password';
 
--- Generated-SQL role: cannot log in. osiris_ai switches to it with
--- SET LOCAL ROLE inside a read-only transaction (see docs/database.md).
-ALTER ROLE osiris_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
--- PostgreSQL 16 grant options: osiris_ai may SET ROLE osiris_reader but does
--- not inherit anything from it (and osiris_reader inherits nothing from osiris_ai).
-GRANT osiris_reader TO osiris_ai WITH INHERIT FALSE, SET TRUE;
+-- Use a separate login. RESET ROLE must never restore a trusted session user.
+ALTER ROLE osiris_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 20;
+ALTER ROLE osiris_reader PASSWORD :'osiris_reader_password';
+ALTER ROLE osiris_reader SET default_transaction_read_only = on;
+ALTER ROLE osiris_reader SET search_path = secure;
+ALTER ROLE osiris_reader SET statement_timeout = '5s';
+ALTER ROLE osiris_reader SET idle_in_transaction_session_timeout = '15s';
+-- Upgrade existing volumes that allowed the AI login to assume the reader.
+REVOKE osiris_reader FROM osiris_ai;
 
 -- Convenience defaults only. Security never depends on search_path.
 ALTER ROLE osiris_web       SET search_path = app, extensions;
@@ -54,7 +57,7 @@ BEGIN
   -- owner role can create temporary tables.
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
   EXECUTE format('GRANT CONNECT, CREATE ON DATABASE %I TO osiris_admin', current_database());
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO osiris_web, osiris_ai, osiris_ingestion', current_database());
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO osiris_web, osiris_ai, osiris_reader, osiris_ingestion', current_database());
 END
 $$;
 
@@ -67,6 +70,7 @@ GRANT USAGE, CREATE ON SCHEMA public TO osiris_admin;
 CREATE SCHEMA IF NOT EXISTS extensions AUTHORIZATION osiris_admin;
 COMMENT ON SCHEMA extensions IS 'PostgreSQL extensions (pgvector). Owner: Developer 1.';
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 -- --- Identity hardening -----------------------------------------------------
 -- Only trusted code may change settings: generated SQL (osiris_reader) must not

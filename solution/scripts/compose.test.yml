@@ -1,0 +1,19 @@
+# TEST ONLY — overlay used by scripts/test-web.sh on an isolated "*-test"
+# project: loopback-only ephemeral host ports (so tests on the host can reach
+# db and web without touching port 8000) and short AI time budgets.
+services:
+  db:
+    ports: ["127.0.0.1::5432"]
+    networks: [backend, testhost]
+  web:
+    ports: !override ["127.0.0.1::8000"]
+    environment:
+      OSIRIS_AI_CHAT_TIMEOUT_MS: "3000"
+      OSIRIS_AI_FEEDBACK_TIMEOUT_MS: "3000"
+  agents-stub:
+    environment:
+      STUB_TIMEOUT_DELAY_MS: "6000"
+
+networks:
+  testhost:
+    driver: bridge

@@ -19,6 +19,7 @@ _login_password() {
     super)            printf '%s' "$POSTGRES_SUPERUSER_PASSWORD" ;;
     osiris_web)       printf '%s' "$OSIRIS_WEB_DB_PASSWORD" ;;
     osiris_ai)        printf '%s' "$OSIRIS_AI_DB_PASSWORD" ;;
+    osiris_reader)    printf '%s' "$OSIRIS_READER_DB_PASSWORD" ;;
     osiris_ingestion) printf '%s' "$OSIRIS_INGESTION_DB_PASSWORD" ;;
     *)                printf '' ;;
   esac
@@ -45,44 +46,43 @@ ROLLBACK;
 SQL
 }
 
-# as_reader EMPLOYEE_ID ROLE "SQL"
-#   generated-SQL path exactly as apps/agents must run it:
-#   login osiris_ai -> read-only transaction -> identity -> SET LOCAL ROLE osiris_reader
-as_reader() {
-  sql_as osiris_ai <<SQL
+# Keep the reader session open while a second psql, logged in as osiris_ai,
+# signs its transaction ID. Only test fixtures supply the ID and role here.
+reader_authorization() {
+  cat <<SQL
+SELECT pg_current_xact_id() AS xid \gset
+\setenv READER_XID :xid
+\set signature \`PGUSER=osiris_ai PGPASSWORD="\$OSIRIS_AI_DB_PASSWORD" psql -XqAt -v ON_ERROR_STOP=1 -c "BEGIN; SELECT secure.set_identity($1, '$2'); SELECT secure.reader_signature('\$READER_XID');" | tail -n 1\`
+SQL
+}
+
+reader_setup() {
+  cat <<SQL
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5s';
-SELECT secure.set_identity($1, '$2') \\g /dev/null
-SET LOCAL ROLE osiris_reader;
 SET LOCAL search_path = secure;
+$(reader_authorization "$1" "$2")
+SELECT secure.bind_reader_identity($1, '$2', :'signature') \g /dev/null
+SQL
+}
+
+# as_reader EMPLOYEE_ID ROLE "SQL"
+as_reader() {
+  sql_as osiris_reader <<SQL
+$(reader_setup "$1" "$2")
 $3
 ROLLBACK;
 SQL
 }
 
-# as_reader_rw EMPLOYEE_ID ROLE "SQL"
-#   same as as_reader but WITHOUT the read-only transaction: proves that
-#   privileges alone block writes even if the executor forgot READ ONLY.
+# Explicitly disable the default read-only mode to test ACLs independently.
+# Authorization cannot be bound in this mode.
 as_reader_rw() {
-  sql_as osiris_ai <<SQL
-BEGIN;
-SELECT secure.set_identity($1, '$2') \\g /dev/null
-SET LOCAL ROLE osiris_reader;
-SET LOCAL search_path = secure;
-$3
-ROLLBACK;
-SQL
+  sql_as osiris_reader <<<"BEGIN READ WRITE; $1 ROLLBACK;"
 }
 
-# as_reader_no_identity "SQL"
 as_reader_no_identity() {
-  sql_as osiris_ai <<SQL
-BEGIN READ ONLY;
-SET LOCAL ROLE osiris_reader;
-SET LOCAL search_path = secure;
-$1
-ROLLBACK;
-SQL
+  sql_as osiris_reader <<<"BEGIN READ ONLY; $1 ROLLBACK;"
 }
 
 ok()   { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }

@@ -15,25 +15,13 @@ reach it from your FastAPI container, join the compose network `backend` at
 host `db:5432`, database `mednumtrust`. For local debugging:
 `docker compose exec db psql -U osiris_bootstrap -d mednumtrust`.
 
-## 2. Your database role: `osiris_ai`
+## 2. Database connections
 
-- Password: `OSIRIS_AI_DB_PASSWORD` (default `dev-only-change-me-ai`).
-- Never connect as `osiris_bootstrap`, and never read `public.*`: access is denied by design.
-- HR data is available only through **`secure.*` views**. They have the same
-  names and columns as the original tables, so the seed SQL in
-  `data/nl2sql_seed/examples.jsonl` runs unchanged with `search_path = secure`.
-
-**Run every generated SQL query exactly like this** (one transaction per question):
-
-```sql
-BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SELECT secure.set_identity(%(employee_id)s, %(role)s);   -- from the request's user, bound params
-SET LOCAL ROLE osiris_reader;
-SET LOCAL search_path = secure;
-<validated SELECT>
-ROLLBACK;
-```
+Use `osiris_ai` (`OSIRIS_AI_DB_PASSWORD`) for trusted service operations and
+`osiris_reader` (`OSIRIS_READER_DB_PASSWORD`) for generated SQL. Use separate
+pools. Follow [the transaction sequence in database.md](database.md#running-generated-sql-required-pattern-for-appsagents)
+to authorize each reader transaction. Only use the validated user from the gateway.
+The reader defaults to `search_path = secure`.
 
 - No identity means 0 rows, and a forged identity means 0 rows: the database
   fails closed.
@@ -48,13 +36,29 @@ ROLLBACK;
   and `avg_base_salary`, and the average is only given when the group has at
   least 5 people. `secure.salaries` shows individual rows only to the owner,
   or to everyone for hr_admin.
+- Directory questions (name, title, department, site, work e-mail,
+  manager): `secure.employee_directory` or `secure.employees`. In
+  `secure.employees`, using a colleague's employment terms (`hire_date`,
+  `contract_type`, `work_mode`, `fte`, `status`) or `gender`, `birth_date`,
+  `termination_reason` raises SQLSTATE 42501 `OSIRIS_RESTRICTED`: answer
+  "not available for your role". Never `SELECT *` on `employees` for
+  colleagues.
+- Statistics: follow the table "Statistics: which interface the AI agent
+  must use" in `docs/database.md`. In short, org statistics for employees and
+  managers come from `secure.workforce_summary` (headcount, FTE, breakdowns)
+  and `secure.workforce_history` (headcount on January 1st, turnover). Team
+  salary averages come from `secure.team_salary_summary`. When
+  `suppressed = true`, say the figure is not available (fewer than 5 people).
+- Never answer a company-wide question from a row-filtered view
+  (`salaries`, `leave_*`, `performance_reviews`, `training_enrollments`)
+  unless the role is hr_admin: for others these views only hold their scope.
 - `employee_private` and `app_config` have no view at all. Refuse such
   questions before calling SQL.
 
 **Still your job** (see `docs/database.md`, section "What the database does NOT enforce"):
 
 - a SQL validator: single SELECT, `secure` objects only, function allowlist
-- an aggregate-only policy with k ≥ 5 on directory attributes
+- routing statistics questions to the right protected interface (table in `docs/database.md`)
 - `DATE '2026-12-01'` instead of `now()`
 - at most 200 rows
 - output and memory filters for PII and secrets
@@ -78,8 +82,9 @@ ROLLBACK;
 - `POST /v1/feedback/learn`: `internal/feedback-process-request` →
   `internal/feedback-process-response`. It is called synchronously, and the jury
   harness waits only about 2 s before asking follow-up questions.
-- Errors: `internal/error.schema.json` with a non-2xx status. `apps/web`
-  converts them into a safe answer, so the official API never sees an `error` key.
+- Errors: `internal/error.schema.json` with a non-2xx status. (Updated in
+  M1b:) `apps/web` maps them to a sanitized official error with a non-2xx
+  status. It never turns them into a fake answer. See `docs/ai-service-handoff.md`.
 - Echo `message_id` unchanged. `apps/web` owns sessions and memory: you receive
   `history` and `preferences`, and you return `memory_updates`.
 - The `reference_date` is always `2026-12-01`.
@@ -94,6 +99,6 @@ ROLLBACK;
 - `apps/web` is mine and `apps/agents` is yours. Contract changes go in one
   change that updates the schemas, the examples and the tests, reviewed by both.
 
-Next on my side (M1b): the Next.js foundation and API gateway (`/chat` and
-`/feedback` on :8000, sessions, memory and feedback storage), with an
-`apps/agents` stub that follows these contracts until your service is ready.
+**Update (M1b done):** the gateway is ready. Read `docs/ai-service-handoff.md`
+for what your service must expose (including `GET /health` reporting
+`"mode": "real"`) and how to plug it into Compose.

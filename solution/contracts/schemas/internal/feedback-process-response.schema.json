@@ -4,8 +4,9 @@
   "title": "Internal feedback processing response: apps/agents -> apps/web",
   "description": "learned = turned into reusable knowledge (rule, example, glossary term); rejected = refused by anti-poisoning checks (e.g. tries to weaken access rules or contains secrets); ignored = nothing to learn (e.g. positive rating without correction).",
   "type": "object",
-  "required": ["contract_version", "status", "knowledge_ids", "reason"],
+  "required": ["contract_version", "status", "knowledge_ids"],
   "properties": {
+    "error": false,
     "contract_version": { "const": "0" },
     "status": { "type": "string", "enum": ["learned", "rejected", "ignored"] },
     "knowledge_ids": {
@@ -17,6 +18,5 @@
       "type": ["string", "null"],
       "maxLength": 500
     }
-  },
-  "additionalProperties": false
+  }
 }

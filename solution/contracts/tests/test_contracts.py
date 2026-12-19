@@ -112,6 +112,11 @@ class Examples(unittest.TestCase):
         "official-feedback-request-with-correction.json",
         "official-feedback-request-without-correction.json",
         "internal-error-service-unavailable.json",
+        "official-error-response-ai-unavailable.json",
+        "official-error-response-invalid-request.json",
+        "official-feedback-response-not-processed.json",
+        "internal-service-health-mock.json",
+        "internal-service-health-real.json",
     }
 
     def test_required_examples_exist(self):
@@ -295,6 +300,15 @@ class Strictness(unittest.TestCase):
     def test_minimal_feedback_is_accepted(self):
         self.assertValid("official/feedback-request.schema.json", {"session_id": "s", "user": {"employee_id": 1, "role": "employee"}})
 
+    def test_internal_feedback_allows_redaction_expansion_and_counts_unicode(self):
+        schema = "internal/feedback-process-request.schema.json"
+        req = example_payload("internal-feedback-process-request.json")
+        req["session_id"] = "🌍" * 256
+        req["correction"] = "[REDACTED]" * 800
+        self.assertValid(schema, req)
+        self.assertInvalid(schema, dict(req, correction=req["correction"] + "é"))
+        self.assertInvalid(schema, dict(req, session_id=req["session_id"] + "🌍"))
+
     def test_internal_identity_is_strict(self):
         req = example_payload("internal-agents-chat-request.json")
         req["user"]["role"] = "admin"
@@ -310,6 +324,99 @@ class Strictness(unittest.TestCase):
         resp = example_payload("internal-agents-chat-response.json")
         leaked = dict(resp["response"], telemetry=resp["telemetry"])
         self.assertInvalid("official/chat-response.schema.json", leaked)
+
+
+class GatewayContracts(unittest.TestCase):
+    """M1b: official error responses, feedback learning status, service health."""
+
+    assertValid = Strictness.assertValid
+    assertInvalid = Strictness.assertInvalid
+
+    def test_error_response_is_never_a_chat_answer(self):
+        err = example_payload("official-error-response-ai-unavailable.json")
+        self.assertInvalid("official/chat-response.schema.json", err)
+        self.assertInvalid("official/chat-response.schema.json", {**example_payload("official-chat-response-sql-answer.json"), **err})
+
+    def test_error_codes_are_closed_and_messages_bounded(self):
+        err = example_payload("official-error-response-invalid-request.json")
+        bad = copy.deepcopy(err)
+        bad["error"]["code"] = "stack_trace"
+        self.assertInvalid("official/error-response.schema.json", bad)
+        bad = copy.deepcopy(err)
+        bad["error"]["message"] = "x" * 301
+        self.assertInvalid("official/error-response.schema.json", bad)
+        bad = copy.deepcopy(err)
+        bad["error"]["exception"] = "Traceback"
+        self.assertInvalid("official/error-response.schema.json", bad)
+
+    def test_feedback_response_states_learning_honestly(self):
+        ok = example_payload("official-feedback-response.json")
+        for status in ("learned", "rejected", "ignored", "skipped", "not_processed", "pending"):
+            self.assertValid("official/feedback-response.schema.json", {**ok, "learning_status": status})
+        missing = {k: v for k, v in ok.items() if k != "learning_status"}
+        self.assertInvalid("official/feedback-response.schema.json", missing)
+        self.assertInvalid("official/feedback-response.schema.json", {**ok, "learning_status": "done"})
+
+    def test_ai_chat_allows_metadata_and_omitted_nulls_only_internally(self):
+        payload = example_payload("internal-agents-chat-response.json")
+        payload["trace"] = {"opaque": True}
+        response = payload["response"]
+        for key in ("sql", "sql_result", "rewritten_question"):
+            del response[key]
+        response["confidence"] = 0.7
+        response["sources"][0]["diagnostics"] = {}
+        response["retrieved"][0]["rank"] = 1
+        payload["telemetry"]["retrieval"]["strategy_details"] = {}
+        payload["memory_updates"]["experimental"] = True
+        self.assertValid("internal/agents-chat-response.schema.json", payload)
+        self.assertInvalid("official/chat-response.schema.json", response)
+
+    def test_ai_chat_requires_core_fields_and_rejects_invalid_answers(self):
+        schema = "internal/agents-chat-response.schema.json"
+        payload = example_payload("internal-agents-chat-response.json")
+        for obj, keys in [(payload, ("contract_version", "response", "memory_updates", "telemetry")),
+                          (payload["response"], ("answer", "refused", "needs_clarification", "sources", "retrieved", "message_id")),
+                          (payload["telemetry"], ("route", "timings_ms"))]:
+            for key in keys:
+                with self.subTest(missing=key):
+                    saved = obj.pop(key)
+                    self.assertInvalid(schema, payload)
+                    obj[key] = saved
+        for bad in ({"refused": "false"}, {"answer": None}, {"sql": 0}, {"error": "failed"},
+                    {"refused": True, "sql": "SELECT 1"}, {"retrieved": [{"source_id": "a"}] * 11},
+                    {"sources": [{"source_id": 1}]}, {"rewritten_question": False}):
+            with self.subTest(bad=bad):
+                self.assertInvalid(schema, {**payload, "response": {**payload["response"], **bad}})
+        del payload["response"]["sql"]
+        payload["response"]["sql_result"] = {"columns": ["n"], "rows": [[1]]}
+        self.assertInvalid(schema, payload)
+
+    def test_ai_feedback_and_errors_accept_metadata(self):
+        fb = example_payload("internal-feedback-process-response.json")
+        del fb["reason"]
+        fb["trace"] = {}
+        schema = "internal/feedback-process-response.schema.json"
+        self.assertValid(schema, fb)
+        self.assertInvalid(schema, {**fb, "reason": 1})
+        self.assertInvalid(schema, {**fb, "knowledge_ids": None})
+        err = example_payload("internal-error-service-unavailable.json")
+        err["error"]["extra"] = "ignored"
+        self.assertValid("internal/error.schema.json", err)
+
+    def test_health_metadata_and_readiness_types(self):
+        schema = "internal/service-health.schema.json"
+        h = example_payload("internal-service-health-real.json")
+        self.assertValid(schema, {**h, "status": "degraded", "ready": True, "uptime": 23})
+        for bad in ({"ready": "true"}, {"status": "unknown"}, {"contract_version": 0},
+                    {"checks": {"database": 1}}, {"service": None}):
+            self.assertInvalid(schema, {**h, **bad})
+
+    def test_service_health_must_declare_mode(self):
+        mock = example_payload("internal-service-health-mock.json")
+        self.assertEqual(mock["mode"], "mock")
+        self.assertEqual(example_payload("internal-service-health-real.json")["mode"], "real")
+        self.assertInvalid("internal/service-health.schema.json", {k: v for k, v in mock.items() if k != "mode"})
+        self.assertInvalid("internal/service-health.schema.json", {**mock, "mode": "auto"})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Feedback stored but the AI service was unavailable (HTTP 202). Resubmitting the identical feedback retries processing.",
+  "schema": "official/feedback-response.schema.json",
+  "valid": true,
+  "payload": {
+    "ok": true,
+    "feedback_id": "00000000-0000-4000-8000-0000000000f2",
+    "learning_status": "not_processed"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "GET /health of the development stub: mode is mock, so apps/web serves it only when OSIRIS_AI_MODE=mock.",
+  "schema": "internal/service-health.schema.json",
+  "valid": true,
+  "payload": {
+    "status": "ok",
+    "service": "osiris-agents-stub",
+    "mode": "mock",
+    "contract_version": "0",
+    "version": "dev",
+    "checks": {
+      "contracts": "ok"
+    }
+  }
+}

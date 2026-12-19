@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/internal/service-health.schema.json",
+  "title": "Internal AI service health: GET /health (liveness) and GET /ready (readiness)",
+  "description": "GET /health and /ready report service mode and status. HTTP 200 with status ok is operational unless ready is false. Degraded service requires explicit readiness. Unavailable or non-200 responses never permit traffic.",
+  "type": "object",
+  "required": ["status", "service", "mode", "contract_version"],
+  "properties": {
+    "ready": { "type": "boolean", "description": "Whether the service can answer requests now." },
+    "status": { "type": "string", "enum": ["ok", "degraded", "unavailable"] },
+    "service": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "mode": { "type": "string", "enum": ["real", "mock"] },
+    "contract_version": { "const": "0" },
+    "version": { "type": ["string", "null"], "maxLength": 100 },
+    "checks": {
+      "description": "Optional named dependency checks, e.g. {\"database\": \"ok\", \"llm\": \"fail\"}.",
+      "type": "object",
+      "maxProperties": 20,
+      "additionalProperties": { "type": "string", "enum": ["ok", "fail", "skipped"] }
+    }
+  }
+}

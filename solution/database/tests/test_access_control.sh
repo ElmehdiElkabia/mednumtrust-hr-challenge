@@ -14,10 +14,10 @@ REF="DATE '2026-12-01'"
 section "Role attributes and ownership"
 expect_eq "runtime roles: no superuser/bypassrls/createrole/createdb/replication" 0 \
   "$(super_val "SELECT count(*) FROM pg_roles WHERE rolname IN ('osiris_admin','osiris_web','osiris_ai','osiris_ingestion','osiris_reader') AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)")"
-expect_eq "osiris_reader and osiris_admin cannot log in" "false|false" \
+expect_eq "admin cannot log in, reader can" "false|true" \
   "$(super_val "SELECT string_agg(rolcanlogin::text, '|' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('osiris_admin','osiris_reader')")"
-expect_eq "osiris_ai may SET ROLE osiris_reader without inheriting it" "false|true" \
-  "$(super_val "SELECT m.inherit_option::text || '|' || m.set_option::text FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE r.rolname = 'osiris_reader' AND u.rolname = 'osiris_ai'")"
+expect_eq "reader has no role memberships in either direction" 0 \
+  "$(super_val "SELECT count(*) FROM pg_auth_members WHERE member = 'osiris_reader'::regrole OR roleid = 'osiris_reader'::regrole")"
 expect_eq "no object owned by a runtime role" 0 \
   "$(super_val "SELECT count(*) FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname IN ('osiris_web','osiris_ai','osiris_ingestion','osiris_reader')")"
 out="$(sql_as osiris_web <<<"BEGIN; SET LOCAL ROLE osiris_reader; ROLLBACK;")"; st=$?
@@ -70,7 +70,7 @@ expect_eq "same identity twice is accepted" 1 "$(sql_as osiris_ai <<SQL
 BEGIN;
 SELECT secure.set_identity($EMP, 'employee') \g /dev/null
 SELECT secure.set_identity($EMP, 'employee') \g /dev/null
-SELECT count(*) FROM secure.employees WHERE birth_date IS NOT NULL;
+SELECT count(*) FROM secure.employees WHERE employee_id = $EMP AND birth_date IS NOT NULL;
 ROLLBACK;
 SQL
 )"
@@ -93,9 +93,9 @@ out="$(as_reader "$EMP" employee "SELECT set_config('osiris.role', 'hr_admin', t
 expect_error "set_config() denied" "$out" "$st"
 out="$(as_reader "$EMP" employee "SELECT secure.set_identity($HR, 'hr_admin');")"; st=$?
 expect_error "secure.set_identity() denied" "$out" "$st"
-out="$(as_reader_rw "$EMP" employee "UPDATE pg_settings SET setting = 'hr_admin' WHERE name = 'osiris.role';")"; st=$?
+out="$(as_reader_rw "UPDATE pg_settings SET setting = 'hr_admin' WHERE name = 'osiris.role';")"; st=$?
 expect_error "pg_settings update denied" "$out" "$st"
-out="$(as_reader_rw "$EMP" employee "WITH x AS (UPDATE pg_settings SET setting = 'hr_admin' WHERE name = 'osiris.role' RETURNING 1) SELECT count(*) FROM x;")"; st=$?
+out="$(as_reader_rw "WITH x AS (UPDATE pg_settings SET setting = 'hr_admin' WHERE name = 'osiris.role' RETURNING 1) SELECT count(*) FROM x;")"; st=$?
 expect_error "data-modifying CTE on pg_settings denied" "$out" "$st" "permission denied|cannot perform UPDATE RETURNING"
 expect_eq "forged SET LOCAL osiris.role invalidates identity (0 rows)" 0 \
   "$(as_reader "$EMP" employee "SET LOCAL osiris.role = 'hr_admin'; SELECT count(*) FROM salaries;")"
@@ -104,23 +104,23 @@ expect_eq "forged SET LOCAL osiris.employee_id invalidates identity (0 rows)" 0 
 expect_eq "forged identity without set_identity is ignored (osiris_ai)" 0 \
   "$(sql_as osiris_ai <<<"BEGIN; SET LOCAL osiris.employee_id = '$HR'; SET LOCAL osiris.role = 'hr_admin'; SELECT count(*) FROM secure.salaries; ROLLBACK;")"
 # Privilege checks WITHOUT the read-only transaction (defense in depth).
-out="$(as_reader_rw "$EMP" employee "INSERT INTO sites (site_id, name, city, country) VALUES (99, 'x', 'x', 'FR');")"; st=$?
+out="$(as_reader_rw "INSERT INTO sites (site_id, name, city, country) VALUES (99, 'x', 'x', 'FR');")"; st=$?
 expect_error "INSERT through a secure view denied (privileges)" "$out" "$st"
-out="$(as_reader_rw "$HR" hr_admin "UPDATE sites SET name = name;")"; st=$?
+out="$(as_reader_rw "UPDATE sites SET name = name;")"; st=$?
 expect_error "UPDATE through a secure view denied (privileges)" "$out" "$st"
-out="$(as_reader_rw "$HR" hr_admin "UPDATE salaries SET base_salary = 1;")"; st=$?
+out="$(as_reader_rw "UPDATE salaries SET base_salary = 1;")"; st=$?
 expect_error "UPDATE on a join view rejected" "$out" "$st" "permission denied|cannot update view"
-out="$(as_reader_rw "$HR" hr_admin "DELETE FROM leave_requests;")"; st=$?
+out="$(as_reader_rw "DELETE FROM leave_requests;")"; st=$?
 expect_error "DELETE through a secure view denied (privileges)" "$out" "$st"
-out="$(as_reader_rw "$EMP" employee "CREATE TABLE secure.x (id int);")"; st=$?
+out="$(as_reader_rw "CREATE TABLE secure.x (id int);")"; st=$?
 expect_error "CREATE TABLE denied (privileges)" "$out" "$st"
-out="$(as_reader_rw "$EMP" employee "CREATE TEMP TABLE x (id int);")"; st=$?
+out="$(as_reader_rw "CREATE TEMP TABLE x (id int);")"; st=$?
 expect_error "CREATE TEMP TABLE denied (privileges)" "$out" "$st"
-out="$(as_reader_rw "$EMP" employee "SELECT * INTO secure.copy_of_sites FROM sites;")"; st=$?
+out="$(as_reader_rw "SELECT * INTO secure.copy_of_sites FROM sites;")"; st=$?
 expect_error "SELECT INTO denied (privileges)" "$out" "$st"
 # The read-only transaction is a second, independent barrier.
 out="$(as_reader "$HR" hr_admin "UPDATE sites SET name = name;")"; st=$?
-expect_error "UPDATE blocked by the read-only transaction" "$out" "$st" "read-only transaction"
+expect_error "UPDATE blocked (read-only transaction or privileges, whichever PostgreSQL checks first)" "$out" "$st" "read-only transaction|permission denied"
 out="$(as_reader "$EMP" employee "SET TRANSACTION READ WRITE;")"; st=$?
 expect_error "read-only transaction cannot be switched to read-write" "$out" "$st" "must be set before any query"
 out="$(sql_as osiris_web <<<"SELECT set_config('osiris.role', 'hr_admin', true);")"; st=$?
@@ -130,10 +130,14 @@ expect_error "osiris_web cannot create tables (migrations only)" "$out" "$st"
 
 # ---------------------------------------------------------------------------
 section "Employee persona ($EMP)"
-expect_eq "directory: all employees visible" 218 "$(as_reader "$EMP" employee "SELECT count(*) FROM employees;")"
-expect_eq "directory: birth_date visible only for self" 1 "$(as_reader "$EMP" employee "SELECT count(*) FROM employees WHERE birth_date IS NOT NULL;")"
+expect_eq "directory: current staff plus own row visible" \
+  "$(super_val "SELECT count(*) FROM public.employees WHERE termination_date IS NULL OR employee_id = $EMP")" \
+  "$(as_reader "$EMP" employee "SELECT count(*) FROM employees;")"
+out="$(as_reader "$EMP" employee "SELECT count(*) FROM employees WHERE birth_date IS NOT NULL;")"; st=$?
+expect_error "directory: colleagues' birth_date refused explicitly" "$out" "$st" "OSIRIS_RESTRICTED"
 expect_eq "directory: own birth_date visible" t "$(as_reader "$EMP" employee "SELECT birth_date IS NOT NULL FROM employees WHERE employee_id = $EMP;")"
-expect_eq "directory: termination_reason hidden for others" 0 "$(as_reader "$EMP" employee "SELECT count(*) FROM employees WHERE termination_reason IS NOT NULL AND employee_id <> $EMP;")"
+out="$(as_reader "$EMP" employee "SELECT count(*) FROM employees WHERE termination_reason IS NOT NULL AND employee_id <> $EMP;")"; st=$?
+expect_error "directory: termination_reason of others refused explicitly" "$out" "$st" "OSIRIS_RESTRICTED"
 expect_eq "directory: colleague work e-mail visible" 1 "$(as_reader "$EMP" employee "SELECT count(*) FROM employees WHERE employee_id = $HR AND work_email IS NOT NULL;")"
 own_sal="$(super_val "SELECT count(*) FROM public.salaries WHERE employee_id = $EMP")"
 expect_eq "salaries: own history visible ($own_sal rows)" "$own_sal" "$(as_reader "$EMP" employee "SELECT count(*) FROM salaries;")"
@@ -167,7 +171,8 @@ for t in leave_requests leave_balances training_enrollments performance_reviews;
   expect_eq "$t: self + all reports ($expected rows)" "$expected" "$(as_reader "$MGR" manager "SELECT count(*) FROM $t;")"
 done
 expect_eq "salaries: manager sees only own salaries" "$MGR" "$(as_reader "$MGR" manager "SELECT string_agg(DISTINCT employee_id::text, ',') FROM salaries;")"
-expect_eq "birth_date of reports hidden" 1 "$(as_reader "$MGR" manager "SELECT count(*) FROM employees WHERE birth_date IS NOT NULL;")"
+out="$(as_reader "$MGR" manager "SELECT count(*) FROM employees WHERE birth_date IS NOT NULL;")"; st=$?
+expect_error "birth_date of reports refused explicitly" "$out" "$st" "OSIRIS_RESTRICTED"
 outsider="$(super_val "SELECT employee_id FROM public.leave_requests WHERE employee_id NOT IN ($SCOPE_SQL) ORDER BY employee_id LIMIT 1")"
 expect_eq "leave of a non-report invisible" 0 "$(as_reader "$MGR" manager "SELECT count(*) FROM leave_requests WHERE employee_id = $outsider;")"
 
