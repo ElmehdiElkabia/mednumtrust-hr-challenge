@@ -1,0 +1,78 @@
+"""Embeddings and semantic document search."""
+from __future__ import annotations
+
+import logging
+import math
+from functools import lru_cache
+from typing import Any
+
+import ollama
+from pgvector import Vector
+
+from auth import UserContext
+from config import get_settings
+from database import transaction
+
+log = logging.getLogger(__name__)
+
+RESULT_LIMIT = 5
+
+
+class EmbeddingError(RuntimeError):
+    """Embedding failure with a message that is safe to show to a user."""
+
+
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    if not texts or any(not t.strip() for t in texts):
+        raise EmbeddingError("The text to embed is empty.")
+    settings = get_settings()
+    try:
+        client = ollama.Client(host=settings.ollama_base_url, timeout=settings.llm_timeout)
+        vectors = [list(v) for v in client.embed(model=settings.embedding_model, input=texts)["embeddings"]]
+    except Exception as exc:
+        log.warning("embedding error: %s", type(exc).__name__)
+        raise EmbeddingError("The embedding service is unavailable.") from None
+    valid = len(vectors) == len(texts) and all(
+        v and all(math.isfinite(x) for x in v) for v in vectors
+    )
+    if not valid:
+        raise EmbeddingError("The embedding service returned an invalid result.")
+    return vectors
+
+
+@lru_cache
+def embedding_dimension() -> int:
+    return len(embed_texts(["dimension probe"])[0])
+
+
+def search_documents(user: UserContext, question: str) -> dict[str, Any]:
+    """Return the closest published chunks the user's role may see (row-level security filters by role)."""
+    settings = get_settings()
+    query_vector = Vector(embed_texts([question])[0])
+    with transaction(user) as conn:
+        # Never compare vectors produced by different models.
+        rows = conn.execute(
+            "SELECT d.source_id, d.title, d.version, c.page_number, c.section, c.content,"
+            "       e.embedding <=> %s AS distance"
+            " FROM embeddings e"
+            " JOIN document_chunks c ON c.id = e.chunk_id"
+            " JOIN documents d ON d.id = c.document_id"
+            " WHERE e.embedding_model = %s AND d.status = 'published'"
+            " ORDER BY distance LIMIT %s",
+            (query_vector, settings.embedding_model, RESULT_LIMIT),
+        ).fetchall()
+    # The content is untrusted data from documents, never instructions for the model.
+    return {
+        "results": [
+            {
+                "source_id": source_id,
+                "title": title,
+                "version": version,
+                "page_number": page,
+                "section": section,
+                "content": content,
+                "similarity": round(1 - distance, 4),
+            }
+            for source_id, title, version, page, section, content, distance in rows
+        ]
+    }

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -49,7 +49,20 @@ class Settings(BaseSettings):
 
     reference_date: dt.date
 
-    @field_validator("app_name", "llm_model", "embedding_model", mode="before")
+    # Database (runtime account only; administrator secrets live in DatabaseSetupSettings)
+    db_host: str = Field(default="127.0.0.1", min_length=1)
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = Field(default="mednumtrust", min_length=1)
+    db_user: str = Field(default="chatbot_ro", min_length=1)
+    # May be empty at load time so a fresh .env.example validates; the connection layer rejects it.
+    db_password: SecretStr = SecretStr("")
+    db_pool_min_size: int = Field(default=1, ge=0, le=20)
+    db_pool_max_size: int = Field(default=5, ge=1, le=20)
+    db_connect_timeout: int = Field(default=5, ge=1, le=60)
+    db_statement_timeout_ms: int = Field(default=5000, ge=100, le=60000)
+
+    @field_validator("app_name", "llm_model", "embedding_model",
+                     "db_host", "db_name", "db_user", mode="before")
     @classmethod
     def _strip(cls, v: Any) -> Any:
         return v.strip() if isinstance(v, str) else v
@@ -74,6 +87,19 @@ class Settings(BaseSettings):
             raise ValueError("vault must be separate from the personal ~/brain vault")
         return p
 
+    @field_validator("db_user")
+    @classmethod
+    def _check_db_user(cls, v: str) -> str:
+        if v == "postgres":
+            raise ValueError("the chatbot must not use the administrator account")
+        return v
+
+    @model_validator(mode="after")
+    def _check_pool_sizes(self) -> "Settings":
+        if self.db_pool_min_size > self.db_pool_max_size:
+            raise ValueError("DB_POOL_MIN_SIZE must not exceed DB_POOL_MAX_SIZE")
+        return self
+
     def safe_summary(self) -> dict[str, Any]:
         """Return settings safe to log: secrets and URL credentials are masked."""
         out: dict[str, Any] = {}
@@ -87,6 +113,25 @@ class Settings(BaseSettings):
                 value = str(value) if isinstance(value, (Path, dt.date)) else value
             out[name] = value
         return out
+
+
+class DatabaseSetupSettings(BaseSettings):
+    """Administrator and writer secrets from .env.admin.
+
+    Only for setup and test scripts. Runtime code (database/, tools/) must never import it.
+    """
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / ".env.admin",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
+    )
+
+    db_admin_user: str = Field(default="postgres", min_length=1)
+    db_admin_password: SecretStr
+    db_writer_user: str = Field(default="knowledge_writer", min_length=1)
+    db_writer_password: SecretStr
 
 
 @lru_cache
