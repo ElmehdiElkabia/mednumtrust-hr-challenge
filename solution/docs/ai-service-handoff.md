@@ -103,6 +103,43 @@ Nothing is estimated on our side.
 - You cannot read `app.*` (conversations, feedback) or `monitoring.*`. This is
   intentional; history and preferences arrive in the request.
 
+## Current adapter: `solution/internal_api.py`
+
+`internal_api.py` exposes the four endpoints above in front of the HR agent
+(`solution/*.py`). It translates the contract without changing how the agent
+answers: `agent.answer_turn` gives the official answer and the route it took.
+`api.py` remains the agent's standalone service for local testing. Never
+publish `api.py` on port 8000: Next.js already uses that port.
+
+```bash
+cd solution
+.venv/bin/uvicorn internal_api:app --host 127.0.0.1 --port 8001
+# Gateway on the host: OSIRIS_AI_SERVICE_URL=http://127.0.0.1:8001
+```
+
+- **Token:** the service refuses to start without `OSIRIS_INTERNAL_API_TOKEN`
+  (16 characters or more, the same value as the gateway). It checks
+  `X-Internal-Token` before the body.
+- **Answers:** the agent uses the gateway's `message_id`, so feedback reaches
+  the right answer. The agent's fallback sentence (route `error:*`, given when
+  a model, database or tool fails) becomes a 503, never an answer.
+- **Routes:** `database` → `sql`, `both` → `hybrid`, `clarify` →
+  `clarification`, `greeting` and `preference` → `conversational`,
+  `refused:*` → `refusal`. A `:no_evidence` route keeps its base route and
+  adds an output flag.
+- **Feedback:** `learned` → `learned`, `rejected` → `rejected`. Everything
+  else is `ignored` with a reason: rating only, a correction waiting for HR
+  review, or an answer the agent has no record of.
+- **Readiness:** `/ready` checks the agent database, the conversation memory
+  and both Ollama models, and returns 503 while any of them fails.
+- **Not yet done:** the agent still reads the previous turn and the language
+  preference from its own `memory` schema instead of `history` and
+  `preferences`, and returns `memory_updates.preferences = null`. It also has no
+  Dockerfile.
+
+`.venv/bin/python scripts/check_internal_api.py` checks every endpoint
+against the JSON Schemas without a model or a database.
+
 ## Plugging your service into Compose
 
 1. Create `apps/agents/Dockerfile` (non-root user, no secrets in the image).

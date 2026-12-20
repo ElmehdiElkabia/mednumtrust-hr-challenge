@@ -435,6 +435,15 @@ def _scan(reply: dict[str, Any], language: str) -> dict[str, Any]:
 
 
 def answer_message(user: UserContext, session_id: str, message: str) -> dict[str, Any]:
+    return answer_turn(user, session_id, message)[0]
+
+
+def answer_turn(user: UserContext, session_id: str, message: str,
+                message_id: uuid.UUID | None = None) -> tuple[dict[str, Any], str]:
+    """The official answer and the route it took (internal_api.py reports the route to the gateway).
+
+    message_id: the identifier the gateway gives this answer; a new one when absent.
+    """
     start = time.perf_counter()
     timing.start()
     questions, language = [message], detect_language(message)
@@ -463,7 +472,7 @@ def answer_message(user: UserContext, session_id: str, message: str) -> dict[str
 
     timing.report(reply["route"], time.perf_counter() - start)
 
-    message_id = uuid.uuid4()
+    message_id = message_id or uuid.uuid4()
     result = {
         "answer": reply["answer"],
         "refused": reply.get("refused", False),
@@ -485,4 +494,4 @@ def answer_message(user: UserContext, session_id: str, message: str) -> dict[str
             latency_ms=round((time.perf_counter() - start) * 1000))
     except DatabaseError:
         log.warning("message not saved")
-    return result
+    return result, reply["route"]

@@ -29,7 +29,8 @@ from check_environment import safe  # noqa: E402
 SCHEMA_SQL = REPO_DIR / "data" / "hris" / "schema.sql"
 REFERENCE_DB = REPO_DIR / "data" / "hris" / "mednumtrust_hr.db"
 LOADER = REPO_DIR / "scripts" / "load_postgres.py"
-MIGRATIONS = SOLUTION_DIR / "database" / "migrations"
+# The agent schema lives apart from database/migrations, which the platform init job owns.
+MIGRATIONS = SOLUTION_DIR / "database" / "agent"
 
 # Role names are fixed in the SQL migrations.
 READER_ROLE = "chatbot_ro"

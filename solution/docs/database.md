@@ -388,7 +388,7 @@ flowchart LR
 
 #### Added for the assistant
 
-`004_hr_views.sql` adds the schema `hr`: views that show each user only the rows and columns their role allows. `chatbot_ro` reads these views, still not the tables. `005_conversation.sql` adds the schema `memory` and the account `chat_memory`, which can write there and nowhere else. Its password is `DB_MEMORY_PASSWORD` in `.env`. `006_team_statistics.sql` adds the five-person limit (`chatbot.enough_people`) and the view `hr.my_team_salary`, which gives a manager one number: the average salary of their own direct reports. Details and the access table: [assistant.md](assistant.md).
+The agent's SQL files live in `database/agent/`, separate from the platform migrations, and `setup_database.py` applies them by name. `004_hr_views.sql` adds the schema `hr`: views that show each user only the rows and columns their role allows. `chatbot_ro` reads these views, still not the tables. `005_conversation.sql` adds the schema `memory` and the account `chat_memory`, which can write there and nowhere else. Its password is `DB_MEMORY_PASSWORD` in `.env`. `006_team_statistics.sql` adds the five-person limit (`chatbot.enough_people`) and the view `hr.my_team_salary`, which gives a manager one number: the average salary of their own direct reports. Details and the access table: [assistant.md](assistant.md).
 
 ### Verification scripts
 
