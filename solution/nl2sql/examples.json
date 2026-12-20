@@ -1,0 +1,7 @@
+[
+  {"question": "Quel est mon salaire actuel ?", "sql": "SELECT base_salary FROM current_salaries WHERE employee_id = <ME>"},
+  {"question": "Quelles formations ai-je terminées ?", "sql": "SELECT t.title, te.session_date FROM training_enrollments te JOIN trainings t ON t.training_id = te.training_id WHERE te.employee_id = <ME> AND te.status = 'completed'"},
+  {"question": "Who is the manager of Paul Martin?", "sql": "SELECT m.first_name, m.last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.first_name = 'Paul' AND e.last_name = 'Martin'"},
+  {"question": "Dans quel département travaille Paul Martin et quel est son e-mail ?", "sql": "SELECT d.name, e.work_email FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.first_name = 'Paul' AND e.last_name = 'Martin'"},
+  {"question": "Which of my reports were on leave in March 2026?", "sql": "SELECT DISTINCT e.first_name, e.last_name FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id WHERE e.manager_id = <ME> AND e.termination_date IS NULL AND l.status = 'approved' AND l.start_date <= '2026-03-31' AND l.end_date >= '2026-03-01'"}
+]

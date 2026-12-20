@@ -1,0 +1,15 @@
+# Override for infra/docker-compose.yml: the supplied file publishes port 5432 on every interface
+# with a known password. This one binds to localhost only and takes the password from .env.admin.
+# From the repository root, after `solution/.venv/bin/python solution/scripts/setup_database.py --credentials-only`:
+#   docker compose --env-file solution/.env --env-file solution/.env.admin \
+#     -f infra/docker-compose.yml -f solution/docker-compose.local.yml up -d --wait db
+name: mednumtrust
+
+services:
+  db:
+    ports: !override ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run solution/scripts/setup_database.py --credentials-only first}
+    healthcheck:
+      # Over TCP: during its first start the image runs a temporary server on the Unix socket only.
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]

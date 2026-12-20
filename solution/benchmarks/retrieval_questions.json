@@ -1,0 +1,278 @@
+[
+ {
+  "question": "How many remote working days are allowed for engineers?",
+  "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf",
+  "evidence": [
+   [
+    "Ingénierie, Data, Produit",
+    "Jours max / semaine: 3"
+   ]
+  ]
+ },
+ {
+  "question": "Quel est le plafond mensuel de l'indemnité de télétravail ?",
+  "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf",
+  "evidence": [
+   [
+    "56 € par mois"
+   ]
+  ]
+ },
+ {
+  "question": "What are the remote working rules for interns?",
+  "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf",
+  "evidence": [
+   [
+    "stagiaires et alternants peuvent télétravailler au maximum 1 jour"
+   ],
+   [
+    "Stagiaires et alternants | Jours max / semaine: 1"
+   ]
+  ]
+ },
+ {
+  "question": "Quelle est la procédure de remboursement des frais ?",
+  "source_id": "Finance/Note_Frais_Deplacements_2026.pdf",
+  "evidence": [
+   [
+    "Expensya dans un délai de 60 jours"
+   ]
+  ]
+ },
+ {
+  "question": "À quelles heures dois-je être joignable en télétravail ?",
+  "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf",
+  "evidence": [
+   [
+    "9h30–12h00"
+   ]
+  ]
+ },
+ {
+  "question": "Can I work remotely from another country?",
+  "source_id": "RH-Politiques/Politique_Teletravail_v3_2026.pdf",
+  "evidence": [
+   [
+    "l'étranger est limité à 10 jours par an"
+   ]
+  ]
+ },
+ {
+  "question": "Combien de jours de congés payés ai-je par an ?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "25 jours ouvrés par année"
+   ]
+  ]
+ },
+ {
+  "question": "Combien de congés non pris puis-je garder pour l'année prochaine ?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "au maximum 5 jours de CP"
+   ]
+  ]
+ },
+ {
+  "question": "J'ai 12 ans d'ancienneté, combien de jours de congé en plus ?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "10 ans à moins de 15 ans | Jours supplémentaires / an: 2 jours"
+   ]
+  ]
+ },
+ {
+  "question": "How many days off do I get when a parent dies?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "Décès d'un parent, beau-parent, frère ou sœur | Durée (jours ouvrés): 3"
+   ]
+  ]
+ },
+ {
+  "question": "How long is paternity leave?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "25 jours calendaires"
+   ]
+  ]
+ },
+ {
+  "question": "Combien de RTT pour un cadre ?",
+  "source_id": "RH-Politiques/Politique_Conges_Absences_2026.pdf",
+  "evidence": [
+   [
+    "10 jours de RTT"
+   ]
+  ]
+ },
+ {
+  "question": "Quel est le plafond de remboursement d'un repas à Paris ?",
+  "source_id": "Finance/Note_Frais_Deplacements_2026.pdf",
+  "evidence": [
+   [
+    "Repas (par repas, midi ou soir) | Paris: 25 €"
+   ]
+  ]
+ },
+ {
+  "question": "Can I travel first class by train?",
+  "source_id": "Finance/Note_Frais_Deplacements_2026.pdf",
+  "evidence": [
+   [
+    "la 1ère classe est autorisée"
+   ]
+  ]
+ },
+ {
+  "question": "Quel est le salaire maximum du grade G6 ?",
+  "source_id": "RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf",
+  "evidence": [
+   [
+    "Grade: G6",
+    "Maximum annuel brut (€): 80 000"
+   ]
+  ]
+ },
+ {
+  "question": "Quelle est la gratification d'un stage débuté en 2026 ?",
+  "source_id": "RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf",
+  "evidence": [
+   [
+    "675 € par mois"
+   ]
+  ]
+ },
+ {
+  "question": "Quelle part de la mutuelle Duo est payée par le salarié ?",
+  "source_id": "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf",
+  "evidence": [
+   [
+    "Formule: Duo",
+    "Part salarie: 56,80 EUR"
+   ]
+  ]
+ },
+ {
+  "question": "Quel remboursement pour des lunettes ?",
+  "source_id": "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf",
+  "evidence": [
+   [
+    "Optique : 350 EUR"
+   ]
+  ]
+ },
+ {
+  "question": "How long do I keep my health cover after leaving the company?",
+  "source_id": "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf",
+  "evidence": [
+   [
+    "12 mois maximum"
+   ]
+  ]
+ },
+ {
+  "question": "Who chairs the ethics and AI committee?",
+  "source_id": "Direction/Organigramme_Gouvernance_2026.pdf",
+  "evidence": [
+   [
+    "Comité Éthique & IA: Présidé par le/la DPO"
+   ]
+  ]
+ },
+ {
+  "question": "Qui dirige l'équipe Ingénierie ?",
+  "source_id": "Direction/Organigramme_Gouvernance_2026.pdf",
+  "evidence": [
+   [
+    "Ingénierie: Mariem Laurent"
+   ]
+  ]
+ },
+ {
+  "question": "Quelle est la période d'essai d'un technicien G4 ?",
+  "source_id": "RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf",
+  "evidence": [
+   [
+    "techniciens (G4) | Durée initiale: 3 mois"
+   ]
+  ]
+ },
+ {
+  "question": "Quelles formations dois-je suivre à mon arrivée ?",
+  "source_id": "RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf",
+  "evidence": [
+   [
+    "Trois formations e-learning"
+   ]
+  ]
+ },
+ {
+  "question": "What gifts can I accept from a supplier?",
+  "source_id": "Intranet/code-de-conduite.html",
+  "evidence": [
+   [
+    "valeur de 50 €"
+   ]
+  ]
+ },
+ {
+  "question": "Quelle est la longueur minimale d'un mot de passe ?",
+  "source_id": "Intranet/charte-informatique.html",
+  "evidence": [
+   [
+    "14 caractères minimum"
+   ]
+  ]
+ },
+ {
+  "question": "Quand puis-je changer de formule de mutuelle ?",
+  "source_id": "Intranet/mutuelle-prevoyance.html",
+  "evidence": [
+   [
+    "possible au 1er janvier"
+   ]
+  ]
+ },
+ {
+  "question": "How much help do I get to relocate to another site?",
+  "source_id": "Intranet/careers/internal-mobility.html",
+  "evidence": [
+   [
+    "3,000 EUR"
+   ]
+  ]
+ },
+ {
+  "question": "Quel est le budget formation d'un département ?",
+  "source_id": "Intranet/catalogue-formations.html",
+  "evidence": [
+   [
+    "1,5 % de sa masse salariale"
+   ]
+  ]
+ },
+ {
+  "question": "Quand sera versée la prime de partage de la valeur ?",
+  "source_id": "Intranet/actualites/2026-10-15-resultats-nao-2027.html",
+  "evidence": [
+   [
+    "600 € en mars 2027"
+   ]
+  ]
+ },
+ {
+  "question": "Comment donner des jours de repos à un collègue ?",
+  "source_id": "Intranet/faq-rh.html",
+  "evidence": [
+   [
+    "1 jour pour 5 jours donnés"
+   ]
+  ]
+ }
+]

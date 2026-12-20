@@ -1,0 +1,75 @@
+{
+  "_comment": "SQL form of the rules in data/nl2sql_seed/business_rules.md. <Y> is a year, <D> a date, <ME> the employee_id of the person asking.",
+  "R2": {
+    "topics": "effectif à une date, headcount at a date",
+    "sql": "hire_date <= '<D>' AND (termination_date IS NULL OR termination_date > '<D>')"
+  },
+  "R3": {
+    "topics": "ETP, équivalent temps plein, FTE",
+    "sql": "SELECT SUM(fte) FROM employees WHERE termination_date IS NULL"
+  },
+  "R5": {
+    "topics": "salaire moyen, statistiques de salaire, average salary",
+    "sql": "SELECT ROUND(AVG(cur.base_salary), 0) FROM current_salaries cur JOIN employees e ON e.employee_id = cur.employee_id WHERE e.termination_date IS NULL AND e.contract_type IN ('CDI','CDD') -- one value: add GROUP BY only when the question says par / by"
+  },
+  "R7": {
+    "topics": "ancienneté, seniority",
+    "sql": "years of one person: (DATE '2026-12-01' - hire_date) / 365.25 -- average: SELECT ROUND(AVG((DATE '2026-12-01' - hire_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"
+  },
+  "age": {
+    "topics": "âge, âge moyen, age of employees, average age",
+    "sql": "SELECT ROUND(AVG((DATE '2026-12-01' - birth_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"
+  },
+  "trained": {
+    "topics": "personnes ayant suivi ou terminé une formation, people who completed a training",
+    "sql": "SELECT COUNT(DISTINCT te.employee_id) FROM training_enrollments te WHERE te.status = 'completed' AND te.session_date BETWEEN '<Y>-01-01' AND '<Y>-12-31' -- no dates when no year is asked"
+  },
+  "R8": {
+    "topics": "turnover, taux de départ, attrition",
+    "sql": "SELECT turnover_pct FROM turnover WHERE year = <Y>"
+  },
+  "R9": {
+    "topics": "solde de congés, jours restants, remaining leave",
+    "sql": "accrued_days + carried_over_days - taken_days FROM leave_balances WHERE year = <Y> AND leave_type_code = 'CP' -- or 'RTT'"
+  },
+  "R10": {
+    "topics": "arrêt maladie, absentéisme, sick days",
+    "sql": "SELECT SUM(l.working_days) FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id WHERE l.leave_type_code = 'MAL' AND l.status = 'approved' AND l.start_date BETWEEN '<Y>-01-01' AND '<Y>-12-31'"
+  },
+  "R11": {
+    "topics": "taux de complétion des formations, training completion rate",
+    "sql": "ROUND(100.0 * SUM(CASE WHEN te.status = 'completed' THEN 1 ELSE 0 END) / COUNT(*), 1) FROM training_enrollments te WHERE te.status <> 'cancelled' AND te.session_date <= '2026-12-01'"
+  },
+  "R12": {
+    "topics": "mon équipe, mes collaborateurs, my team, my reports",
+    "sql": "FROM employees e WHERE e.manager_id = <ME> AND e.termination_date IS NULL"
+  },
+  "R13": {
+    "topics": "délai de recrutement, temps pour pourvoir un poste, time to fill",
+    "sql": "SELECT ROUND(AVG(close_date - open_date), 0) FROM job_postings WHERE status = 'filled' AND close_date BETWEEN '<Y>-01-01' AND '<Y>-12-31'"
+  },
+  "R14": {
+    "topics": "écart de salaire hommes femmes, gender pay gap",
+    "sql": "ROUND(100.0 * (AVG(CASE WHEN e.gender = 'M' THEN cur.base_salary END) - AVG(CASE WHEN e.gender = 'F' THEN cur.base_salary END)) / AVG(CASE WHEN e.gender = 'M' THEN cur.base_salary END), 1) FROM current_salaries cur JOIN employees e ON e.employee_id = cur.employee_id WHERE e.termination_date IS NULL AND e.contract_type IN ('CDI','CDD')"
+  },
+  "R15": {
+    "topics": "CODIR, comité de direction, responsables de département",
+    "sql": "departments d JOIN employees e ON e.employee_id = d.head_employee_id"
+  },
+  "R16": {
+    "topics": "la data, l'IT, la tech, les sales, le commercial, le support",
+    "sql": "filter with departments.code: la data = 'DATA', l'IT / la tech = 'ENG', les sales / le commercial = 'SALES', le support = 'SUP', RH = 'RH', finance = 'FIN'. Show departments.name, never the code"
+  },
+  "period": {
+    "topics": "absent pendant un mois, sera absent en janvier, congés sur une période, who is on leave in a month",
+    "sql": "FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id WHERE l.start_date <= '<last day of the period>' AND l.end_date >= '<first day of the period>'"
+  },
+  "below": {
+    "topics": "payé en dessous du minimum du grade, au-dessus du maximum, hors grille, salary below or above the band",
+    "sql": "SELECT e.first_name, e.last_name FROM current_salaries cur JOIN employees e ON e.employee_id = cur.employee_id JOIN job_positions p ON p.position_id = e.position_id JOIN salary_grid g ON g.grade = p.grade WHERE e.termination_date IS NULL AND e.contract_type IN ('CDI','CDD') AND cur.base_salary < g.min_salary -- above the maximum: cur.base_salary > g.max_salary"
+  },
+  "R6": {
+    "topics": "cadre, cadres, non-cadre, non-cadres, executives",
+    "sql": "JOIN job_positions p ON p.position_id = e.position_id WHERE p.grade IN ('G5','G6','G7','G8') -- non-cadres: G1 to G4. A cadre is not a manager"
+  }
+}
