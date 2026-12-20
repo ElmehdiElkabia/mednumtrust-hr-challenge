@@ -19,7 +19,7 @@ from evidence import (already_said, applicable_rows, benefits, corrects_question
 from ingestion.chunker import estimate_tokens
 from ingestion.sanitizer import find_injection
 from llm import ModelError, ask_json
-from timing import step
+from timing import count, step
 from tools.keyword_search import fuse
 from tools.registry import execute_tool
 
@@ -206,6 +206,7 @@ def _ask_model(prompt: str) -> ModelReply:
                              "num_predict": MAX_REPLY_TOKENS},
                     keep_alive=settings.model_keep_alive,
                 )
+            count(response)
             return ModelReply.model_validate_json(response.message.content or "")
         except ValidationError:
             log.warning("unreadable reply from the model")

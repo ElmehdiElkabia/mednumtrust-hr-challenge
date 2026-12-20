@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { FeedbackProcessRequest, OfficialFeedbackResponse } from "@/types/contracts.generated";
 import { CONTRACT_VERSION, validate } from "@/server/contracts/validators";
-import { officialIdentity } from "@/server/auth/identity";
+import { officialIdentity, type Identity } from "@/server/auth/identity";
 import { AiServiceError, type AiService } from "@/server/ai/client";
 import type { Database } from "@/server/db/client";
 import type { FeedbackStatus, InteractionOutcome } from "@/server/db/schema";
@@ -55,122 +55,139 @@ export function createFeedbackService(deps: FeedbackDeps) {
   const { db, ai, logger } = deps;
   const domains = deps.outputPolicy.workEmailDomains;
 
+  type Resolved = { identity: Identity; session_id: string; message_id: string | null; rating: number | null; correction: string | null };
+
+  function officialRequest(input: unknown): Resolved {
+    const parsed = validate.officialFeedbackRequest(input);
+    if (!parsed.ok) throw new AppError("invalid_request", parsed.issues);
+    const req = parsed.value;
+    return { identity: officialIdentity(req.user), session_id: req.session_id, message_id: req.message_id ?? null,
+      rating: req.rating ?? null, correction: req.correction ?? null };
+  }
+
   return {
-    async handle(input: unknown, ctx: RequestContext): Promise<FeedbackResult> {
-      const record: InteractionRecord = {
-        requestId: ctx.requestId,
-        kind: "feedback",
-        channel: "official_api",
-        httpStatus: 200,
-        outcome: "feedback_skipped",
-        latencyMs: 0,
-        aiMode: ai.mode,
-      };
-      const language = languageContext((input as { correction?: unknown } | null)?.correction);
-      try {
-        const parsed = validate.officialFeedbackRequest(input);
-        if (!parsed.ok) throw new AppError("invalid_request", parsed.issues);
-        const req = parsed.value;
-        validateText("session_id", req.session_id, LIMITS.sessionIdChars);
-        const rating = req.rating ?? null;
-        if (rating !== null && (!Number.isFinite(rating) || Math.abs(rating) > FEEDBACK_LIMITS.ratingAbs)) {
-          throw new AppError("invalid_request", [{ path: "/rating", rule: "range" }]);
-        }
-        if (req.correction != null) validateText("correction", req.correction, FEEDBACK_LIMITS.correctionChars);
-        // Keep the full redacted value for storage, deduplication and AI learning.
-        const correction = req.correction?.trim() ? redactForStorage(req.correction, domains).text : null;
-        if (correction != null) validateText("correction", correction, FEEDBACK_LIMITS.redactedChars);
-        const identity = officialIdentity(req.user);
-        record.userRole = identity.role;
-        const submittedMessageId = req.message_id != null ? req.message_id.toLowerCase() : null;
-
-        const feedbackId = randomUUID();
-        const dedupeKey = createHash("sha256")
-          .update(JSON.stringify([identity.employeeId, identity.channel, req.session_id, submittedMessageId, rating, correction]))
-          .digest("hex");
-
-        // Short transaction: verify identity and ownership, store the feedback.
-        const stored = await db.transaction(async (tx) => {
-          const employee = await checkEmployee(tx, identity.employeeId, identity.role);
-          if (employee !== "active") throw new AppError("forbidden_identity");
-          language.stored = await getAnswerLanguage(tx, identity.employeeId);
-          let owned: OwnedAnswer | null = null;
-          let conversationId: string | null = null;
-          if (submittedMessageId !== null) {
-            if (!UUID_RE.test(submittedMessageId)) throw new AppError("message_not_found");
-            owned = await findOwnedAnswer(tx, {
-              channel: identity.channel,
-              sessionId: req.session_id,
-              employeeId: identity.employeeId,
-              messageId: submittedMessageId,
-            });
-            if (!owned) throw new AppError("message_not_found");
-            language.conversation = owned.selectedLanguage;
-            conversationId = owned.conversationId;
-          } else {
-            conversationId = await findConversation(tx, { channel: identity.channel, sessionId: req.session_id, employeeId: identity.employeeId });
-          }
-          const { row, inserted } = await feedbackRepo.insertOrGetFeedback(tx, {
-            feedbackId,
-            employeeId: identity.employeeId,
-            channel: identity.channel,
-            sessionId: req.session_id,
-            conversationId,
-            messageId: owned?.messageId ?? null,
-            rating,
-            correction,
-            dedupeKey,
-            processingStatus: owned ? "pending" : "skipped",
-            processingReason: owned ? null : "no answer of this session to learn from",
-            requestId: ctx.requestId,
-          });
-          let shouldProcess = inserted && owned !== null;
-          let status: FeedbackStatus = row.processingStatus;
-          if (!inserted && owned !== null && (status === "failed" || status === "pending")) {
-            shouldProcess = await feedbackRepo.claimForRetry(tx, row.feedbackId, ctx.requestId);
-            // Not claimed: another request is processing this feedback right now.
-            if (!shouldProcess) status = "pending";
-          }
-          return { row, owned, shouldProcess, status };
-        });
-
-        record.feedbackId = stored.row.feedbackId;
-        record.conversationId = stored.row.conversationId;
-        record.messageId = stored.row.messageId;
-
-        let finalStatus: FeedbackStatus = stored.status;
-        if (stored.shouldProcess && stored.owned) {
-          finalStatus = await process(stored.row.feedbackId, stored.owned, identity, req.session_id, rating, correction, ctx, record);
-        }
-        const mapped = LEARNING_OUTCOME[finalStatus];
-        record.httpStatus = mapped.http;
-        record.outcome = mapped.outcome;
-        logger.info("feedback.completed", {
-          request_id: ctx.requestId,
-          feedback_id: stored.row.feedbackId,
-          linked: stored.owned !== null,
-          status: finalStatus,
-          duplicate: stored.row.feedbackId !== feedbackId,
-        });
-        return { status: mapped.http, body: { ok: true, feedback_id: stored.row.feedbackId, learning_status: mapped.learning } };
-      } catch (err) {
-        const appError = toAppError(err, logger, ctx.requestId);
-        record.httpStatus = appError.status;
-        record.outcome = appError.status < 500 ? "client_error" : "error";
-        record.errorCategory = appError.code;
-        record.selectedLanguage = selectLanguage(language);
-        throw new AppError(appError.code, appError.details, record.selectedLanguage);
-      } finally {
-        record.latencyMs = Math.round(performance.now() - ctx.startedAt);
-        await recordInteraction(db, logger, record);
-      }
+    /** Official POST /feedback: the identity is the jury's simulated SSO user in the body. */
+    handle(input: unknown, ctx: RequestContext): Promise<FeedbackResult> {
+      return run(input, ctx, "official_api", officialRequest);
+    },
+    /** Browser assistant: identity from the server session; the body names an answer, never a person. */
+    handleSession(identity: Identity, input: unknown, ctx: RequestContext): Promise<FeedbackResult> {
+      return run(input, ctx, "web", (body) => ({ ...sessionFeedbackRequest(body), identity: { ...identity, channel: "web", source: "session" } }));
     },
   };
+
+  async function run(input: unknown, ctx: RequestContext, channel: Identity["channel"], resolve: (input: unknown) => Resolved): Promise<FeedbackResult> {
+    const record: InteractionRecord = {
+      requestId: ctx.requestId,
+      kind: "feedback",
+      channel,
+      httpStatus: 200,
+      outcome: "feedback_skipped",
+      latencyMs: 0,
+      aiMode: ai.mode,
+    };
+    const language = languageContext((input as { correction?: unknown } | null)?.correction);
+    try {
+      const req = resolve(input);
+      validateText("session_id", req.session_id, LIMITS.sessionIdChars);
+      const rating = req.rating;
+      if (rating !== null && (!Number.isFinite(rating) || Math.abs(rating) > FEEDBACK_LIMITS.ratingAbs)) {
+        throw new AppError("invalid_request", [{ path: "/rating", rule: "range" }]);
+      }
+      if (req.correction != null) validateText("correction", req.correction, FEEDBACK_LIMITS.correctionChars);
+      // Keep the full redacted value for storage, deduplication and AI learning.
+      const correction = req.correction?.trim() ? redactForStorage(req.correction, domains).text : null;
+      if (correction != null) validateText("correction", correction, FEEDBACK_LIMITS.redactedChars);
+      const identity = req.identity;
+      record.userRole = identity.role;
+      const submittedMessageId = req.message_id != null ? req.message_id.toLowerCase() : null;
+
+      const feedbackId = randomUUID();
+      const dedupeKey = createHash("sha256")
+        .update(JSON.stringify([identity.employeeId, identity.channel, req.session_id, submittedMessageId, rating, correction]))
+        .digest("hex");
+
+      // Short transaction: verify identity and ownership, store the feedback.
+      const stored = await db.transaction(async (tx) => {
+        const employee = await checkEmployee(tx, identity.employeeId, identity.role);
+        if (employee !== "active") throw new AppError("forbidden_identity");
+        language.stored = await getAnswerLanguage(tx, identity.employeeId);
+        let owned: OwnedAnswer | null = null;
+        let conversationId: string | null = null;
+        if (submittedMessageId !== null) {
+          if (!UUID_RE.test(submittedMessageId)) throw new AppError("message_not_found");
+          owned = await findOwnedAnswer(tx, {
+            channel: identity.channel,
+            sessionId: req.session_id,
+            employeeId: identity.employeeId,
+            messageId: submittedMessageId,
+          });
+          if (!owned) throw new AppError("message_not_found");
+          language.conversation = owned.selectedLanguage;
+          conversationId = owned.conversationId;
+        } else {
+          conversationId = await findConversation(tx, { channel: identity.channel, sessionId: req.session_id, employeeId: identity.employeeId });
+        }
+        const { row, inserted } = await feedbackRepo.insertOrGetFeedback(tx, {
+          feedbackId,
+          employeeId: identity.employeeId,
+          channel: identity.channel,
+          sessionId: req.session_id,
+          conversationId,
+          messageId: owned?.messageId ?? null,
+          rating,
+          correction,
+          dedupeKey,
+          processingStatus: owned ? "pending" : "skipped",
+          processingReason: owned ? null : "no answer of this session to learn from",
+          requestId: ctx.requestId,
+        });
+        let shouldProcess = inserted && owned !== null;
+        let status: FeedbackStatus = row.processingStatus;
+        if (!inserted && owned !== null && (status === "failed" || status === "pending")) {
+          shouldProcess = await feedbackRepo.claimForRetry(tx, row.feedbackId, ctx.requestId);
+          // Not claimed: another request is processing this feedback right now.
+          if (!shouldProcess) status = "pending";
+        }
+        return { row, owned, shouldProcess, status };
+      });
+
+      record.feedbackId = stored.row.feedbackId;
+      record.conversationId = stored.row.conversationId;
+      record.messageId = stored.row.messageId;
+
+      let finalStatus: FeedbackStatus = stored.status;
+      if (stored.shouldProcess && stored.owned) {
+        finalStatus = await process(stored.row.feedbackId, stored.owned, identity, req.session_id, rating, correction, ctx, record);
+      }
+      const mapped = LEARNING_OUTCOME[finalStatus];
+      record.httpStatus = mapped.http;
+      record.outcome = mapped.outcome;
+      logger.info("feedback.completed", {
+        request_id: ctx.requestId,
+        feedback_id: stored.row.feedbackId,
+        linked: stored.owned !== null,
+        status: finalStatus,
+        duplicate: stored.row.feedbackId !== feedbackId,
+      });
+      return { status: mapped.http, body: { ok: true, feedback_id: stored.row.feedbackId, learning_status: mapped.learning } };
+    } catch (err) {
+      const appError = toAppError(err, logger, ctx.requestId);
+      record.httpStatus = appError.status;
+      record.outcome = appError.status < 500 ? "client_error" : "error";
+      record.errorCategory = appError.code;
+      record.selectedLanguage = selectLanguage(language);
+      throw new AppError(appError.code, appError.details, record.selectedLanguage);
+    } finally {
+      record.latencyMs = Math.round(performance.now() - ctx.startedAt);
+      await recordInteraction(db, logger, record);
+    }
+  }
 
   async function process(
     feedbackId: string,
     owned: OwnedAnswer,
-    identity: ReturnType<typeof officialIdentity>,
+    identity: Identity,
     sessionId: string,
     rating: number | null,
     correction: string | null,
@@ -218,4 +235,21 @@ export function createFeedbackService(deps: FeedbackDeps) {
       return "failed";
     }
   }
+}
+
+const UUID_BODY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Browser feedback body: exactly { session_id, message_id, rating, correction }. */
+export function sessionFeedbackRequest(input: unknown): Omit<{ session_id: string; message_id: string; rating: number | null; correction: string | null }, never> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new AppError("invalid_request");
+  const body = input as Record<string, unknown>;
+  const keys = Object.keys(body).sort().join(",");
+  const valid = keys === "correction,message_id,rating,session_id" &&
+    typeof body.session_id === "string" && body.session_id.length > 0 &&
+    typeof body.message_id === "string" && UUID_BODY_RE.test(body.message_id) &&
+    (body.rating === null || body.rating === 1 || body.rating === -1) &&
+    (body.correction === null || typeof body.correction === "string");
+  if (!valid) throw new AppError("invalid_request", [{ path: "/", rule: "session feedback body is { session_id, message_id, rating, correction }" }]);
+  return { session_id: body.session_id as string, message_id: body.message_id as string, rating: body.rating as number | null,
+    correction: body.correction as string | null };
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { CircleHelp, CloudOff, ShieldAlert } from "lucide-react";
+import { CircleHelp, CloudOff, LoaderCircle, RotateCcw, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Copy } from "./copy";
-import type { LearnedKnowledge, ProvenanceEntry, SetAsideDocument, TurnStatus } from "./types";
+import type { LearnedKnowledge, ProvenanceEntry, SetAsideDocument, TurnError, TurnStatus } from "./types";
 
 const fileName = (sourceId: string) => sourceId.split("/").pop() ?? sourceId;
 
@@ -75,15 +75,33 @@ interface ProvenanceLabelProps {
   selectedKey: string | null;
   onSelect: (entryKey: string) => void;
   onFollowUp: (question: string) => void;
+  /** Why no answer came back, when status is "unavailable". */
+  error?: TurnError;
+  /** Puts the question back in the composer after a failure. */
+  onRetry?: () => void;
 }
 
 export function ProvenanceLabel(props: ProvenanceLabelProps) {
   const { t, status, entries, setAside, selectedKey, onSelect } = props;
 
+  if (status === "pending") {
+    return (
+      <Label header={<><LoaderCircle className="size-3.5 motion-safe:animate-spin" strokeWidth={2} aria-hidden />{t.pendingTitle}</>}>
+        <p className="pb-1 text-ui text-n-7">{t.pendingBody}</p>
+      </Label>
+    );
+  }
+
   if (status === "unavailable") {
     return (
       <Label header={<><CloudOff className="size-3.5 text-caution" strokeWidth={2} aria-hidden />{t.unavailableTitle}</>}>
-        <p className="pb-1 text-ui text-n-7">{t.unavailableBody}</p>
+        <p role="alert" className="pb-1 text-ui text-n-7">{t.errors[props.error ?? "unavailable"]}</p>
+        {props.onRetry && props.error !== "signed_out" ? (
+          <Button variant="quiet" size="inline" className="-ml-1 mb-1" onClick={props.onRetry}>
+            <RotateCcw className="size-3.5" strokeWidth={1.75} aria-hidden />
+            {t.retry}
+          </Button>
+        ) : null}
       </Label>
     );
   }

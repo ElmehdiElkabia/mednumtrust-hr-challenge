@@ -127,33 +127,51 @@ cd solution
   `clarification`, `greeting` and `preference` → `conversational`,
   `refused:*` → `refusal`. A `:no_evidence` route keeps its base route and
   adds an output flag.
-- **Feedback:** `learned` → `learned`, `rejected` → `rejected`. Everything
-  else is `ignored` with a reason: rating only, a correction waiting for HR
-  review, or an answer the agent has no record of.
+- **Conversation memory:** stored once, by the gateway (`app.conversations`,
+  `app.messages`, `app.user_preferences`). The agent reads the previous turn
+  from `history` and the language from `preferences`
+  (`internal_api.GatewayConversation`), and reports a new language request in
+  `memory_updates.preferences`. It writes nothing to `memory.messages` or
+  `memory.preferences` on this path (`api.py` still does, standalone).
+- **Feedback:** stored once, by the gateway (`app.feedback`). The adapter only
+  learns, through `memory.learn_correction`: an HR administrator's valid term
+  definition is written to `memory.terms` and reported as `learned` with
+  `knowledge_ids = ["memory.terms:<term>"]`. A wrong one is `rejected`.
+  Everything else is `ignored` with a reason (rating only, or a correction from
+  someone who is not an HR administrator).
+- **Telemetry:** `llm.calls`, `prompt_tokens` and `completion_tokens` are the
+  counts Ollama returned for this turn; `cost_usd` is `null` (a local model has
+  no price). `timings_ms` has the measured steps plus `total`. Nothing is
+  estimated.
 - **Readiness:** `/ready` checks the agent database, the conversation memory
   and both Ollama models, and returns 503 while any of them fails.
-- **Not yet done:** the agent still reads the previous turn and the language
-  preference from its own `memory` schema instead of `history` and
-  `preferences`, and returns `memory_updates.preferences = null`. It also has no
-  Dockerfile.
 
 `.venv/bin/python scripts/check_internal_api.py` checks every endpoint
 against the JSON Schemas without a model or a database.
 
-## Plugging your service into Compose
+## Running the agent in Compose
 
-1. Create `apps/agents/Dockerfile` (non-root user, no secrets in the image).
-2. In `solution/docker-compose.yml`, enable the `agents` template and add
-   its liveness probe. Web can start independently and reports AI availability
-   through `/api/ready`.
-3. Keep `agents` on `backend` and `ai_egress` with no published ports.
-   Both networks are internal by default. For a hosted model, set
-   `OSIRIS_AI_NETWORK_INTERNAL=false` in `solution/.env` before running Compose.
-   This enables general outbound access on `ai_egress`. Provide model
-   credentials only to `agents`.
-4. Do not change `OSIRIS_AI_SERVICE_URL` (already `http://agents:8001`) or
-   `OSIRIS_AI_MODE` (already `real`).
-5. Then `docker compose up --build` is the single jury command again.
+`docker compose up --build` (in `solution/`) now starts the real engine:
+
+| Service | Role |
+|---|---|
+| `ollama` | Model server (CPU). Models in the `ollama` volume. Only service with internet access (`model_download`), to fetch the models. |
+| `models` | One-shot: `ollama pull` of `LLM_MODEL` and `EMBEDDING_MODEL` (about 2.5 GB on first start). |
+| `agents-init` | One-shot, image `apps/agents/Dockerfile`: `scripts/setup_database.py --from-environment` (agent roles, views, memory and document tables in the shared database; never the HR tables) then `scripts/ingest_documents.py` (idempotent). Reads `../data` read-only. |
+| `agents` | `uvicorn internal_api:app` on 8001, no published port, read-only filesystem, as `chatbot_ro`/`chat_memory`. |
+
+- Web does not wait for the agent: until it is ready, `/api/ready` says so and
+  `/chat` answers 503 `ai_unavailable`. Never a stub answer.
+- Secrets: `OSIRIS_AGENT_DB_PASSWORD`, `OSIRIS_AGENT_MEMORY_DB_PASSWORD`,
+  `OSIRIS_AGENT_WRITER_DB_PASSWORD`, `OSIRIS_INTERNAL_API_TOKEN` (see
+  `.env.example`). The image holds no secret and does not read
+  `solution/.env`.
+- The shared database revokes `set_config` from PUBLIC; the agent's SQL
+  (`database/agent/002`, `005`) grants it to `chatbot_ro` and `chat_memory`.
+- `OBSIDIAN_ENABLED=false` in the container: learned terms live in
+  `memory.terms`.
+- Stub instead (development only): `-f compose.stub.yml`. Adminer and a host
+  port for Ollama: `-f compose.dev-tools.yml` (127.0.0.1 only).
 
 ## How to test your service against the gateway
 

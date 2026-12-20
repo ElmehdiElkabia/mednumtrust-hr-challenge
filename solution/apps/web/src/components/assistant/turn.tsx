@@ -9,6 +9,8 @@ import type { AssistantTurn, DocumentMeta, ProvenanceEntry } from "./types";
 
 interface TurnProps {
   t: Copy;
+  /** The conversation's session_id, needed to send feedback on this answer. */
+  sessionId: string;
   turn: AssistantTurn;
   documents: Record<string, DocumentMeta>;
   roleLabel: string;
@@ -26,13 +28,13 @@ function entryTitle(e: ProvenanceEntry, t: Copy): string {
 }
 
 /** One question and its answer, with the answer's provenance label and feedback. */
-export function Turn({ t, turn, documents, roleLabel, selectedKey, dimmed, learnedSeen, onLearnedSeen, onSelect, onFollowUp }: TurnProps) {
+export function Turn({ t, sessionId, turn, documents, roleLabel, selectedKey, dimmed, learnedSeen, onLearnedSeen, onSelect, onFollowUp }: TurnProps) {
   const status = turnStatus(turn);
   const entries = provenanceEntries(turn, documents);
   const answer = turn.response?.answer ?? "";
 
   return (
-    <article className={cn("transition-opacity duration-300 ease-out", dimmed && "opacity-70")}>
+    <article aria-busy={status === "pending"} className={cn("transition-opacity duration-300 ease-out", dimmed && "opacity-70")}>
       <div className="mb-4 flex justify-end">
         <p className="max-w-[min(520px,85%)] rounded-[10px] rounded-br-[2px] bg-n-2 px-3.5 py-2.5 text-[14.5px] text-n-9">{turn.question}</p>
       </div>
@@ -77,9 +79,11 @@ export function Turn({ t, turn, documents, roleLabel, selectedKey, dimmed, learn
           selectedKey={selectedKey}
           onSelect={onSelect}
           onFollowUp={onFollowUp}
+          error={turn.error}
+          onRetry={() => onFollowUp(turn.question)}
         />
 
-        {status !== "unavailable" ? <FeedbackBar t={t} /> : null}
+        {turn.response ? <FeedbackBar t={t} sessionId={sessionId} messageId={turn.response.message_id} /> : null}
       </div>
     </article>
   );

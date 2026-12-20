@@ -4,6 +4,8 @@
 CREATE SCHEMA IF NOT EXISTS memory;
 REVOKE ALL ON SCHEMA memory FROM PUBLIC;
 GRANT USAGE ON SCHEMA memory, chatbot TO chat_memory;
+-- Same reason as for chatbot_ro in 002: memory.py sets the identity with set_config.
+GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO chat_memory;
 DO $$
 BEGIN
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO chat_memory', current_database());

@@ -1,9 +1,9 @@
 import type { AssistantTurn, DocumentMeta, ProvenanceEntry, SetAsideDocument, TurnStatus } from "./types";
 
-/** One label form per state: answered, refused, needs clarification, no answer. */
+/** One label form per state: waiting, answered, refused, needs clarification, no answer. */
 export function turnStatus(turn: AssistantTurn): TurnStatus {
   const r = turn.response;
-  if (!r) return "unavailable";
+  if (!r) return turn.pending ? "pending" : "unavailable";
   if (r.refused) return "refused";
   if (r.needs_clarification) return "clarification";
   return "answered";

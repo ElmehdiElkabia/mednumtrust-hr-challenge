@@ -44,7 +44,7 @@ export function authErrorResponse(code: AuthErrorCode, requestId: string, setCoo
  * Login CSRF guard for state-changing requests: browsers send Sec-Fetch-Site
  * (or at least Origin). Non-browser clients send neither and are allowed.
  */
-function isCrossSite(request: Request): boolean {
+export function isCrossSite(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
   if (site) return site !== "same-origin" && site !== "none";
   const origin = request.headers.get("origin");

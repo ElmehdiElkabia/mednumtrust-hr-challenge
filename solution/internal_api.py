@@ -33,13 +33,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import memory
+import timing
 from agent import answer_turn
 from answering import detect_language
 from api import lifespan as agent_lifespan
 from auth import Role, UserContext
 from config import BASE_DIR, get_settings
 from database import DatabaseError, check_health
-from memory import save_feedback
+from memory import Turn, learn_correction
 from tools.vector_tools import EmbeddingError
 
 log = logging.getLogger(__name__)
@@ -200,6 +201,59 @@ def _official(result: dict[str, Any], message_id: UUID) -> dict[str, Any]:
     })
 
 
+# --- Conversation context from the gateway ---
+
+_LANGUAGES = {"fr": "French", "en": "English"}
+
+
+class GatewayConversation:
+    """The conversation as the gateway sent it. The gateway stores every turn and the language preference
+    (app.*), so nothing is written here: the agent reads the previous turn from `history` and reports a
+    new language preference in memory_updates."""
+
+    def __init__(self, body: ChatRequest) -> None:
+        self._history = body.history
+        self._language = _LANGUAGES.get(body.preferences.answer_language or "")
+        self.chosen_language: str | None = None
+
+    def last_turn(self, user: UserContext, session_id: str) -> Turn | None:
+        # Same rule as memory.last_turn: the previous answer of this session, never a refused one.
+        for i in range(len(self._history) - 1, -1, -1):
+            item = self._history[i]
+            if item.role != "assistant":
+                continue
+            if item.refused:
+                return None
+            question = item.rewritten_question
+            if not question and i > 0 and self._history[i - 1].role == "user":
+                question = self._history[i - 1].content
+            return Turn(question, item.content) if question else None
+        return None
+
+    def preferred_language(self, user: UserContext) -> str | None:
+        return self.chosen_language or self._language
+
+    def save_language(self, user: UserContext, language: str) -> None:
+        self.chosen_language = language
+
+    def save_message(self, user: UserContext, session_id: str, message_id: UUID, **fields: Any) -> None:
+        pass  # stored by the gateway (app.messages)
+
+    def memory_updates(self) -> dict[str, Any]:
+        if self.chosen_language is None:
+            return {"preferences": None}
+        code = next(code for code, name in _LANGUAGES.items() if name == self.chosen_language)
+        return {"preferences": {"answer_language": code}}
+
+
+def _llm_telemetry(model: str) -> dict[str, Any]:
+    usage = timing.usage() or {}
+    # Token counts come from the model server. A local model has no price: the cost is unknown, not zero.
+    return {"provider": "ollama", "model": model, "calls": usage.get("calls", 0),
+            "prompt_tokens": usage.get("prompt_tokens", 0), "completion_tokens": usage.get("completion_tokens", 0),
+            "cost_usd": None}
+
+
 # --- Service ---
 
 @asynccontextmanager
@@ -282,19 +336,23 @@ def ready() -> JSONResponse:
 
 
 @app.post("/v1/chat", dependencies=[Depends(require_token)])
-def chat(body: ChatRequest) -> dict[str, Any]:
+def chat(body: ChatRequest, request: Request) -> dict[str, Any]:
     start = time.perf_counter()
     user = UserContext(employee_id=body.user.employee_id, role=body.user.role)
+    conversation = GatewayConversation(body)
     try:
-        result, agent_route = answer_turn(user, body.session_id, body.message, message_id=body.message_id)
-    except (EmbeddingError, DatabaseError):
+        result, agent_route = answer_turn(user, body.session_id, body.message, message_id=body.message_id,
+                                          conversation=conversation)
+    except (EmbeddingError, DatabaseError) as exc:
+        log.warning("no answer: request_id=%s dependency=%s", _request_id(request), type(exc).__name__)
         raise InternalError(503, "upstream_unavailable", "A dependency of the agent is unavailable.", True) from None
     if agent_route.startswith("error:"):
         # The agent could not answer (model, database or tool failure). Its fallback sentence is not an
         # answer: the gateway reports it as unavailable instead of scoring it as one.
-        log.warning("no answer: %s", agent_route)
+        log.warning("no answer: request_id=%s route=%s", _request_id(request), agent_route)
         raise InternalError(503, "upstream_unavailable", "The agent could not produce an answer.", True)
     settings = get_settings()
+    timings = {name: value for name, value in timing.durations_ms().items() if name != "total"}
     return {
         "contract_version": CONTRACT_VERSION,
         "response": _official(result, body.message_id),
@@ -302,16 +360,14 @@ def chat(body: ChatRequest) -> dict[str, Any]:
             "route": _route(agent_route),
             "detected_language": "en" if detect_language(body.message) == "English" else "fr",
             "guardrails": _guardrails(agent_route),
-            "llm": {"provider": "ollama", "model": settings.llm_model},
-            "timings_ms": {"total": round((time.perf_counter() - start) * 1000, 1)},
+            "llm": _llm_telemetry(settings.llm_model),
+            "timings_ms": {**timings, "total": round((time.perf_counter() - start) * 1000, 1)},
         },
-        # Step 3 of the integration: the agent still keeps its own language preference.
-        "memory_updates": {"preferences": None},
+        "memory_updates": conversation.memory_updates(),
     }
 
 
 _FEEDBACK = {
-    None: ("ignored", "The agent has no record of this answer."),
     "rating_only": ("ignored", "Rating stored; nothing to learn."),
     "pending": ("ignored", "Correction stored for review; only HR administrators can teach terms."),
     "rejected": ("rejected", "The correction is not a safe term definition."),
@@ -325,11 +381,15 @@ def feedback_learn(body: FeedbackRequest) -> dict[str, Any]:
         # The gateway could not match the answer to this user and session: never learn from it.
         status, reason = "ignored", "No answer of this user and session matches."
     else:
+        # The gateway stored the feedback and checked the answer is this user's, in this session: only the
+        # learning happens here, so the feedback is stored once and learned once.
         user = UserContext(employee_id=body.user.employee_id, role=body.user.role)
-        rating = 0 if not body.rating else 1 if body.rating > 0 else -1
         try:
-            outcome = save_feedback(user, body.session_id, body.message_id, rating, body.correction)
+            outcome, term = learn_correction(user, body.correction)
         except DatabaseError:
             raise InternalError(503, "upstream_unavailable", "The conversation memory is unavailable.", True) from None
-        status, reason = _FEEDBACK.get(outcome, ("ignored", "Feedback stored."))
+        status, reason = _FEEDBACK.get(outcome, ("ignored", "Nothing to learn."))
+        if term:
+            return {"contract_version": CONTRACT_VERSION, "status": status, "knowledge_ids": [f"memory.terms:{term}"],
+                    "reason": reason}
     return {"contract_version": CONTRACT_VERSION, "status": status, "knowledge_ids": [], "reason": reason}

@@ -12,11 +12,13 @@ interface ComposerProps {
   onSubmit: () => void;
   /** Receives the textarea so the screen can focus it (new question, follow-ups). */
   onElement: (el: HTMLTextAreaElement | null) => void;
+  /** An answer is on its way: the next question waits for it. */
+  busy?: boolean;
 }
 
 const MAX_HEIGHT = 168;
 
-export function Composer({ t, value, onChange, onSubmit, onElement }: ComposerProps) {
+export function Composer({ t, value, onChange, onSubmit, onElement, busy = false }: ComposerProps) {
   const hintId = useId();
   const fieldId = "question";
 
@@ -78,7 +80,7 @@ export function Composer({ t, value, onChange, onSubmit, onElement }: ComposerPr
             aria-describedby={hintId}
             className="max-h-[168px] min-h-[24px] flex-1 resize-none bg-transparent py-1.5 text-[14.5px] leading-6 text-n-9 placeholder:text-n-6 focus-visible:outline-none"
           />
-          <Button type="submit" variant="primary" size="sm" className="h-8">
+          <Button type="submit" variant="primary" size="sm" className="h-8" disabled={busy} aria-busy={busy}>
             <ArrowUp className="size-4" strokeWidth={2} aria-hidden />
             {t.send}
           </Button>

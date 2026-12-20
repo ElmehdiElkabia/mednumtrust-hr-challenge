@@ -145,6 +145,24 @@ class Chat(Base):
         user, session_id, message = fake.call_args.args
         self.assertEqual((user.employee_id, user.role, session_id, message),
                          (payload["user"]["employee_id"], payload["user"]["role"], payload["session_id"], payload["message"]))
+        # The conversation is the one the gateway sent: the agent stores nothing of its own.
+        self.assertIsInstance(fake.call_args.kwargs["conversation"], internal_api.GatewayConversation)
+        self.assertEqual(body["memory_updates"], {"preferences": None})
+
+    def test_telemetry_reports_measured_tokens_and_steps_only(self):
+        def turn(*args, **kwargs):
+            internal_api.timing.start()
+            internal_api.timing.count(mock.Mock(prompt_eval_count=120, eval_count=30))
+            internal_api.timing.count(mock.Mock(prompt_eval_count=80, eval_count=None))
+            internal_api.timing.record("sql", 0.25)
+            return agent_result(), "database"
+        body = self.chat(side_effect=turn)[0].json()
+        self.assertValid("internal/agents-chat-response.schema.json", body)
+        llm = body["telemetry"]["llm"]
+        self.assertEqual((llm["calls"], llm["prompt_tokens"], llm["completion_tokens"]), (2, 200, 30))
+        self.assertIsNone(llm["cost_usd"])  # a local model has no price: unknown, never 0
+        self.assertEqual(body["telemetry"]["timings_ms"]["sql"], 250.0)
+        self.assertGreaterEqual(body["telemetry"]["timings_ms"]["total"], 0)
 
     def test_sql_values_are_json_native(self):
         body = self.chat(agent_result())[0].json()
@@ -236,27 +254,35 @@ class Feedback(Base):
     def learn(self, outcome=None, side_effect=None, **changes):
         payload = contracts.example_payload("internal-feedback-process-request.json")
         payload.update(changes)
-        fake = mock.Mock(return_value=outcome, side_effect=side_effect)
-        with mock.patch.object(internal_api, "save_feedback", fake):
+        fake = mock.Mock(return_value=outcome if isinstance(outcome, tuple) else (outcome, None), side_effect=side_effect)
+        with mock.patch.object(internal_api, "learn_correction", fake):
             response = self.client.post("/v1/feedback/learn", json=payload, headers=HEADERS)
         return response, fake, payload
 
     def test_outcomes(self):
-        cases = {"learned": "learned", "rejected": "rejected", "pending": "ignored", "rating_only": "ignored", None: "ignored"}
+        cases = {("learned", "PTO"): "learned", "rejected": "rejected", "pending": "ignored", "rating_only": "ignored"}
         for outcome, status in cases.items():
             with self.subTest(outcome=outcome):
                 response, fake, payload = self.learn(outcome)
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertValid("internal/feedback-process-response.schema.json", response.json())
                 self.assertEqual(response.json()["status"], status)
-                user, session_id, message_id, _, correction = fake.call_args.args
-                self.assertEqual((user.employee_id, session_id, str(message_id), correction),
-                                 (payload["user"]["employee_id"], payload["session_id"], payload["message_id"], payload["correction"]))
+                user, correction = fake.call_args.args
+                self.assertEqual((user.employee_id, user.role, correction),
+                                 (payload["user"]["employee_id"], payload["user"]["role"], payload["correction"]))
 
-    def test_rating_sign(self):
-        for rating, sent in ((-1, -1), (-0.5, -1), (0, 0), (None, 0), (0.5, 1), (5, 1)):
-            with self.subTest(rating=rating):
-                self.assertEqual(self.learn("rating_only", rating=rating)[1].call_args.args[3], sent)
+    def test_learned_term_is_named(self):
+        body = self.learn(("learned", "PTO"))[0].json()
+        self.assertEqual(body["knowledge_ids"], ["memory.terms:PTO"])
+        self.assertEqual(self.learn("rejected")[0].json()["knowledge_ids"], [])
+
+    def test_feedback_is_not_stored_twice(self):
+        # The gateway keeps the feedback (app.feedback): the agent only learns, it never writes memory.feedback.
+        with mock.patch.object(internal_api.memory, "save_feedback") as save, \
+             mock.patch.object(internal_api, "learn_correction", return_value=("rating_only", None)):
+            self.client.post("/v1/feedback/learn", json=contracts.example_payload("internal-feedback-process-request.json"),
+                             headers=HEADERS)
+        save.assert_not_called()
 
     def test_unmatched_answer_is_never_learned(self):
         for changes in ({"original": None}, {"message_id": None, "original": None}):
@@ -302,9 +328,12 @@ class RealAgent(Base):
     def test_refusal_through_the_adapter(self):
         payload = chat_request()
         with mock.patch.object(agent, "refusal_reason", return_value="attack"), \
-             mock.patch.object(agent.memory, "preferred_language", return_value=None), \
-             mock.patch.object(agent.memory, "save_message"):
+             mock.patch.object(agent.memory, "preferred_language") as stored_language, \
+             mock.patch.object(agent.memory, "save_message") as save:
             response = self.client.post("/v1/chat", json=payload, headers=HEADERS)
+        # The gateway's history and preferences are used; the agent's own tables are not touched.
+        stored_language.assert_not_called()
+        save.assert_not_called()
         self.assertEqual(response.status_code, 200, response.text)
         self.assertValid("internal/agents-chat-response.schema.json", response.json())
         self.assertEqual(response.json()["response"]["message_id"], payload["message_id"])
@@ -313,11 +342,59 @@ class RealAgent(Base):
 
     def test_agent_fallback_through_the_adapter_is_unavailable(self):
         # Nothing reachable: the agent answers its fallback sentence, which must not reach the jury as an answer.
-        with mock.patch.object(agent.memory, "preferred_language", side_effect=DatabaseError("x")), \
-             mock.patch.object(agent.memory, "save_message"):
+        with mock.patch.object(agent, "refusal_reason", return_value=None), \
+             mock.patch.object(agent, "complete_question", side_effect=lambda message, previous: [message]), \
+             mock.patch.object(agent, "_answer", side_effect=DatabaseError("x")):
             response = self.client.post("/v1/chat", json=chat_request(), headers=HEADERS)
         self.assertEqual(response.status_code, 503, response.text)
         self.assertValid("internal/error.schema.json", response.json())
+
+
+class Conversation(unittest.TestCase):
+    """GatewayConversation: the agent reads the previous turn and the language from what the gateway sent."""
+
+    USER = internal_api.UserContext(employee_id=7, role="employee")
+
+    def conv(self, history=(), language=None):
+        payload = chat_request(history=list(history), preferences={"answer_language": language})
+        return internal_api.GatewayConversation(internal_api.ChatRequest.model_validate(payload))
+
+    def item(self, role, content, **fields):
+        return {"role": role, "content": content, "message_id": None, "rewritten_question": None, "route": None,
+                "sql": None, "refused": None, **fields}
+
+    def test_previous_turn_is_the_last_answer(self):
+        history = [self.item("user", "Combien de jours de congés ?"),
+                   self.item("assistant", "25 jours.", rewritten_question="Combien de jours de congés payés ?", refused=False)]
+        turn = self.conv(history).last_turn(self.USER, "s")
+        self.assertEqual((turn.question, turn.answer), ("Combien de jours de congés payés ?", "25 jours."))
+
+    def test_without_rewrite_the_question_asked_is_used(self):
+        history = [self.item("user", "Et le télétravail ?"), self.item("assistant", "2 jours.", refused=False)]
+        self.assertEqual(self.conv(history).last_turn(self.USER, "s").question, "Et le télétravail ?")
+
+    def test_a_refused_or_missing_turn_is_never_continued(self):
+        refused = [self.item("user", "Salaire de Paul ?"), self.item("assistant", "Non.", refused=True)]
+        self.assertIsNone(self.conv(refused).last_turn(self.USER, "s"))
+        self.assertIsNone(self.conv().last_turn(self.USER, "s"))
+
+    def test_language_preference_round_trip(self):
+        conv = self.conv(language="en")
+        self.assertEqual(conv.preferred_language(self.USER), "English")
+        self.assertEqual(conv.memory_updates(), {"preferences": None})
+        conv.save_language(self.USER, "French")
+        self.assertEqual(conv.preferred_language(self.USER), "French")
+        self.assertEqual(conv.memory_updates(), {"preferences": {"answer_language": "fr"}})
+
+    def test_a_language_request_is_reported_to_the_gateway(self):
+        with mock.patch.object(agent, "refusal_reason", return_value=None), \
+             mock.patch.object(agent.memory, "save_language") as stored:
+            response = TestClient(internal_api.app).post(
+                "/v1/chat", json=chat_request(message="Réponds en anglais à partir de maintenant", history=[]), headers=HEADERS)
+        self.assertEqual(response.status_code, 200, response.text)
+        stored.assert_not_called()
+        self.assertEqual(response.json()["memory_updates"], {"preferences": {"answer_language": "en"}})
+        self.assertEqual(response.json()["telemetry"]["route"], "conversational")
 
 
 if __name__ == "__main__":

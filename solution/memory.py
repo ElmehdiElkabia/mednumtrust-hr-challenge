@@ -143,6 +143,31 @@ def parse_definition(user: UserContext, correction: str) -> tuple[str, str] | No
     return match["term"].strip(), match["definition"].strip()
 
 
+def _decide(user: UserContext, correction: str | None) -> tuple[str, tuple[str, str] | None]:
+    if not correction:
+        return "rating_only", None
+    learned = parse_definition(user, correction)
+    # Words are shared with everyone, so only HR can teach one. Other corrections wait for a human.
+    return ("rejected" if learned is None else "learned" if user.role == "hr_admin" else "pending"), learned
+
+
+def learn_correction(user: UserContext, correction: str | None) -> tuple[str, str | None]:
+    """What the agent learns from a correction the gateway has already stored and matched to the user's answer.
+
+    Returns the outcome (rating_only, rejected, pending or learned) and the term learned. Neither the
+    feedback nor the answer is stored here: the gateway keeps them, so they exist once.
+    """
+    status, learned = _decide(user, correction)
+    if status != "learned":
+        return status, None
+    with _transaction(user) as conn:
+        conn.execute("INSERT INTO memory.terms (term, definition, employee_id) VALUES (%s, %s, %s)"
+                     " ON CONFLICT (term) DO UPDATE SET definition = excluded.definition,"
+                     " employee_id = excluded.employee_id", (*learned, user.employee_id))
+    save_definition(*learned)  # after the commit: the note never says more than the database
+    return status, learned[0]
+
+
 def save_feedback(user: UserContext, session_id: str, message_id: UUID, rating: int, correction: str | None) -> str | None:
     """Store the feedback and return what was done with it, or None when the message is not the user's own."""
     with _transaction(user) as conn:
@@ -150,11 +175,7 @@ def save_feedback(user: UserContext, session_id: str, message_id: UUID, rating: 
                              (message_id, session_id, user.employee_id)).fetchone()
     if not owned:
         return None
-    status, learned = "rating_only", None
-    if correction:
-        learned = parse_definition(user, correction)
-        # Words are shared with everyone, so only HR can teach one. Other corrections wait for a human.
-        status = "rejected" if learned is None else "learned" if user.role == "hr_admin" else "pending"
+    status, learned = _decide(user, correction)
     with _transaction(user) as conn:
         conn.execute("INSERT INTO memory.feedback (message_id, employee_id, rating, correction, status)"
                      " VALUES (%s, %s, %s, %s, %s)",

@@ -86,10 +86,9 @@ empty="$WORK/empty.env"; : >"$empty"
 if out="$(docker compose --project-directory "$SOLUTION_DIR" --env-file "$empty" -f "$SOLUTION_DIR/docker-compose.yml" config --format json | python3 "$SOLUTION_DIR/scripts/check_compose_config.py" 2>&1)"; then pass "base: $out"; else fail "base compose rules" "$out"; fi
 if out="$(docker compose --project-directory "$SOLUTION_DIR" --env-file "$empty" -f "$SOLUTION_DIR/docker-compose.yml" -f "$SOLUTION_DIR/compose.stub.yml" config --format json | python3 "$SOLUTION_DIR/scripts/check_compose_config.py" --stub 2>&1)"; then pass "stub overlay: $out"; else fail "stub compose rules" "$out"; fi
 
-# Render the actual future service template without building or running it.
-sed '/^  # agents:$/,/^networks:$/s/^  # /  /' "$SOLUTION_DIR/docker-compose.yml" >"$WORK/agents.yml"
+# The base file runs the real AI engine: check it with the AI network isolated and opened (hosted provider).
 for network in isolated hosted; do
-  flags=(--agents)
+  flags=()
   network_env="$empty"
   if [[ "$network" == hosted ]]; then
     flags+=(--hosted)
@@ -97,11 +96,11 @@ for network in isolated hosted; do
     echo "OSIRIS_AI_NETWORK_INTERNAL=false" >"$network_env"
   fi
   if out="$(env -u OSIRIS_AI_NETWORK_INTERNAL docker compose --project-directory "$SOLUTION_DIR" \
-      --env-file "$network_env" -f "$WORK/agents.yml" config --format json \
+      --env-file "$network_env" -f "$SOLUTION_DIR/docker-compose.yml" config --format json \
       | python3 "$SOLUTION_DIR/scripts/check_compose_config.py" "${flags[@]}" 2>&1)"; then
-    pass "future agents ($network): $out"
+    pass "real AI engine ($network): $out"
   else
-    fail "future agents ($network)" "$out"
+    fail "real AI engine ($network)" "$out"
   fi
 done
 

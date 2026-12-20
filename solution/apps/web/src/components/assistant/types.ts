@@ -20,13 +20,19 @@ export interface LearnedKnowledge {
   origin: "hr_correction" | "user_correction";
 }
 
-export type TurnStatus = "answered" | "refused" | "clarification" | "unavailable";
+export type TurnStatus = "pending" | "answered" | "refused" | "clarification" | "unavailable";
+
+/** Why no answer came back (the API error, in the interface's own words). */
+export type TurnError = "unavailable" | "timeout" | "signed_out" | "rejected";
 
 export interface AssistantTurn {
   id: string;
   question: string;
-  /** The official answer shape; null when no answer came back. */
+  /** The official answer shape; null while waiting or when no answer came back. */
   response: OfficialChatResponse | null;
+  /** True while the question is with the assistant. */
+  pending?: boolean;
+  error?: TurnError;
   learned?: LearnedKnowledge;
   /** Questions offered after a refusal or a clarification request. */
   followUps?: string[];
@@ -40,6 +46,7 @@ export interface Persona {
 }
 
 export interface ConversationSummary {
+  /** The conversation's session_id: the server keeps the conversation under it. */
   id: string;
   title: string;
   group: "today" | "week";

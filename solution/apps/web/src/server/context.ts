@@ -2,6 +2,7 @@ import "server-only";
 import { ConfigError, getConfig, type ServerConfig } from "@/config/env";
 import { HttpAiService, type AiService } from "@/server/ai/client";
 import { createDatabase, type Database } from "@/server/db/client";
+import { createAssistantHandlers, type AssistantHandlers } from "@/server/http/assistant-handlers";
 import { createAuthHandlers, type AuthHandlers } from "@/server/http/auth-handlers";
 import { createLogger, type Logger } from "@/server/monitoring/logger";
 import { createAuthService } from "@/server/services/auth-service";
@@ -17,6 +18,8 @@ export type AppContext = {
   feedback: ReturnType<typeof createFeedbackService>;
   /** Browser demo authentication (/api/auth/*); never used by the jury endpoints. */
   authHandlers: AuthHandlers;
+  /** Browser assistant (/api/assistant/*): session identity; never used by the jury endpoints. */
+  assistantHandlers: AssistantHandlers;
 };
 
 // One context per server process (survives Next.js dev hot reloads).
@@ -36,19 +39,18 @@ export function getAppContext(): AppContext {
   const logger = createLogger({ level: config.logLevel, workEmailDomains: config.outputPolicy.workEmailDomains });
   const { db } = createDatabase(config.db, logger);
   const ai = new HttpAiService(config.ai, logger);
+  const chat = createChatService({ db, ai, logger, chatTimeoutMs: config.ai.chatTimeoutMs, outputPolicy: config.outputPolicy });
+  const feedback = createFeedbackService({ db, ai, logger, outputPolicy: config.outputPolicy });
+  const auth = createAuthService({ db, logger });
   const context: AppContext = {
     config,
     logger,
     db,
     ai,
-    chat: createChatService({ db, ai, logger, chatTimeoutMs: config.ai.chatTimeoutMs, outputPolicy: config.outputPolicy }),
-    feedback: createFeedbackService({ db, ai, logger, outputPolicy: config.outputPolicy }),
-    authHandlers: createAuthHandlers({
-      demoMode: config.demo.enabled,
-      cookieSecure: config.demo.cookieSecure,
-      auth: createAuthService({ db, logger }),
-      logger,
-    }),
+    chat,
+    feedback,
+    authHandlers: createAuthHandlers({ demoMode: config.demo.enabled, cookieSecure: config.demo.cookieSecure, auth, logger }),
+    assistantHandlers: createAssistantHandlers({ demoMode: config.demo.enabled, auth, chat, feedback, logger }),
   };
   logger.info("app.started", { environment: config.environment, ai_mode: config.ai.mode, jury_mode: config.juryMode, demo_mode: config.demo.enabled });
   globalForContext.__osirisContext = context;

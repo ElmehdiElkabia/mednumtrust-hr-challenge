@@ -163,110 +163,146 @@ export function createChatService(deps: ChatDeps) {
     return "answered";
   }
 
+  /** Identity, session and message of one request; throws AppError when the body is invalid. */
+  type Resolved = { identity: Identity; sessionId: string; message: string };
+
+  function officialRequest(input: unknown): Resolved {
+    const parsed = validate.officialChatRequest(input);
+    if (!parsed.ok) throw new AppError("invalid_request", parsed.issues);
+    const req = parsed.value;
+    validateText("message", req.message, LIMITS.messageChars);
+    validateText("session_id", req.session_id, LIMITS.sessionIdChars);
+    // Simulated SSO identity, verified against the HRIS below.
+    return { identity: officialIdentity(req.user), sessionId: req.session_id, message: req.message };
+  }
+
   return {
-    async handle(input: unknown, ctx: RequestContext): Promise<OfficialChatResponse> {
-      const record: InteractionRecord = {
-        requestId: ctx.requestId,
-        kind: "chat",
-        channel: "official_api",
-        httpStatus: 200,
-        outcome: "answered",
-        latencyMs: 0,
-        aiMode: ai.mode,
-      };
-      let turn: conversations.Reservation | undefined;
-      const caller = ctx.signal;
-      const budget = AbortSignal.timeout(deps.chatTimeoutMs ?? 50_000);
-      const signal = caller ? AbortSignal.any([caller, budget]) : budget;
-      ctx = { ...ctx, signal };
-      let decisions: OutputDecision[] = [];
-      const language = languageContext((input as { message?: unknown } | null)?.message);
-      try {
-        // 1-2. Parse and validate against the official contract.
-        const parsed = validate.officialChatRequest(input);
-        if (!parsed.ok) throw new AppError("invalid_request", parsed.issues);
-        const req = parsed.value;
-        validateText("message", req.message, LIMITS.messageChars);
-        validateText("session_id", req.session_id, LIMITS.sessionIdChars);
-        // 3-4. Simulated SSO identity, verified against the HRIS.
-        const identity = officialIdentity(req.user);
-        record.userRole = identity.role;
-        // 5-7. Conversation, authorized history, preferences; question stored as pending.
-        signal.throwIfAborted();
-        const reserved = await reserve(identity, req.session_id, req.message, ctx);
-        // SQL rows are deliberately never stored. A replay cannot safely
-        // reconstruct every official response, so reject duplicate IDs.
-        if (!reserved) throw new AppError("invalid_request", [{ path: "/X-Request-Id", rule: "duplicate" }]);
-        turn = reserved;
-        record.conversationId = turn.conversationId;
-        signal.throwIfAborted();
-        const prepared = await prepare(identity, turn, signal);
-        language.stored = prepared.storedLanguage;
-        language.conversation = prepared.history.findLast((turn) => turn.selectedLanguage)?.selectedLanguage;
-        signal.throwIfAborted();
-        // 8-9. Stable message id generated here, echoed by the AI service.
-        const messageId = randomUUID();
-        record.messageId = messageId;
-        const agentRequest = buildAgentRequest(prepared, req.session_id, req.message, messageId, ctx.requestId, language.explicit);
-        // 10-11. Call and validate (client validates both directions).
-        const { body: agent, latencyMs } = await ai.chat(agentRequest, { requestId: ctx.requestId, signal: ctx.signal });
-        signal.throwIfAborted();
-        record.aiLatencyMs = latencyMs;
-        Object.assign(record, fromAgentTelemetry(agent.telemetry, domains, ai.mode));
-        record.selectedLanguage = selectLanguage(language, record.detectedLanguage);
-        // 12. Output gate (defense in depth).
-        const gated = applyOutputPolicy(agent.response, {
-          ...deps.outputPolicy,
-          language: record.selectedLanguage,
-        });
-        decisions = gated.decisions;
-        const response = gated.response;
-        const final = validate.officialChatResponse(response);
-        if (!final.ok) throw new AiServiceError("invalid_response");
-        // 13. Persist the answer (and preference updates) atomically.
-        await persist(prepared, agent, response, ctx, record.selectedLanguage);
-        record.outcome = outcomeOf(response, agent.telemetry.route);
-        record.refused = response.refused;
-        record.needsClarification = response.needs_clarification;
-        record.sqlRowCount = response.sql_result ? response.sql_result.rows.length : null;
-        record.sourcesCount = response.sources.length;
-        record.retrievedCount = response.retrieved.length;
-        logger.info("chat.completed", {
-          request_id: ctx.requestId,
-          message_id: messageId,
-          route: agent.telemetry.route,
-          refused: response.refused,
-          ai_mode: ai.mode,
-          ai_latency_ms: latencyMs,
-          output_policy: decisions.length,
-        });
-        return response;
-      } catch (cause) {
-        // The deadline can expire while PostgreSQL is reporting an outage.
-        // Only translate cancellation from throwIfAborted, the queue timer or AI client.
-        const cancelled = signal.aborted && (
-          cause === signal.reason ||
-          (cause instanceof Error && cause.name === "AbortError" && cause.cause === signal.reason) ||
-          (cause instanceof AiServiceError && cause.failure === "aborted")
-        );
-        const err = cancelled
-          ? new AiServiceError(signal.reason === budget.reason ? "timeout" : "aborted")
-          : cause;
-        const appError = toAppError(err, logger, ctx.requestId);
-        record.httpStatus = appError.status;
-        record.outcome = appError.status < 500 ? "client_error" : "error";
-        record.errorCategory = err instanceof AiServiceError ? `ai_${err.failure}` : appError.code;
-        await markFailed(turn, record.errorCategory);
-        record.selectedLanguage ??= selectLanguage(language);
-        throw new AppError(appError.code, appError.details, record.selectedLanguage, { cause });
-      } finally {
-        // 14. Sanitized telemetry on every path.
-        record.latencyMs = Math.round(performance.now() - ctx.startedAt);
-        record.outputPolicy = decisions.map((d) => ({ rule: d.rule, action: d.action }));
-        await recordInteraction(db, logger, record);
-      }
+    /** Official POST /chat: the identity is the jury's simulated SSO user in the body. */
+    handle(input: unknown, ctx: RequestContext): Promise<OfficialChatResponse> {
+      return run(input, ctx, "official_api", officialRequest);
+    },
+    /**
+     * Browser assistant: the identity comes from the server session only. The body carries a session_id
+     * and a message, nothing else: an employee_id or role sent by the browser is refused, never read.
+     */
+    handleSession(identity: Identity, input: unknown, ctx: RequestContext): Promise<OfficialChatResponse> {
+      return run(input, ctx, "web", (body) => {
+        const req = sessionChatRequest(body);
+        return { identity: { ...identity, channel: "web", source: "session" }, sessionId: req.session_id, message: req.message };
+      });
     },
   };
+
+  async function run(input: unknown, ctx: RequestContext, channel: Identity["channel"], resolve: (input: unknown) => Resolved): Promise<OfficialChatResponse> {
+    const record: InteractionRecord = {
+      requestId: ctx.requestId,
+      kind: "chat",
+      channel,
+      httpStatus: 200,
+      outcome: "answered",
+      latencyMs: 0,
+      aiMode: ai.mode,
+    };
+    let turn: conversations.Reservation | undefined;
+    const caller = ctx.signal;
+    const budget = AbortSignal.timeout(deps.chatTimeoutMs ?? 50_000);
+    const signal = caller ? AbortSignal.any([caller, budget]) : budget;
+    ctx = { ...ctx, signal };
+    let decisions: OutputDecision[] = [];
+    const language = languageContext((input as { message?: unknown } | null)?.message);
+    try {
+      // 1-4. Parse and validate the body; the identity (SSO user or server session) is verified against the HRIS.
+      const req = resolve(input);
+      const identity = req.identity;
+      record.userRole = identity.role;
+      // 5-7. Conversation, authorized history, preferences; question stored as pending.
+      signal.throwIfAborted();
+      const reserved = await reserve(identity, req.sessionId, req.message, ctx);
+      // SQL rows are deliberately never stored. A replay cannot safely
+      // reconstruct every official response, so reject duplicate IDs.
+      if (!reserved) throw new AppError("invalid_request", [{ path: "/X-Request-Id", rule: "duplicate" }]);
+      turn = reserved;
+      record.conversationId = turn.conversationId;
+      signal.throwIfAborted();
+      const prepared = await prepare(identity, turn, signal);
+      language.stored = prepared.storedLanguage;
+      language.conversation = prepared.history.findLast((turn) => turn.selectedLanguage)?.selectedLanguage;
+      signal.throwIfAborted();
+      // 8-9. Stable message id generated here, echoed by the AI service.
+      const messageId = randomUUID();
+      record.messageId = messageId;
+      const agentRequest = buildAgentRequest(prepared, req.sessionId, req.message, messageId, ctx.requestId, language.explicit);
+      // 10-11. Call and validate (client validates both directions).
+      const { body: agent, latencyMs } = await ai.chat(agentRequest, { requestId: ctx.requestId, signal: ctx.signal });
+      signal.throwIfAborted();
+      record.aiLatencyMs = latencyMs;
+      Object.assign(record, fromAgentTelemetry(agent.telemetry, domains, ai.mode));
+      record.selectedLanguage = selectLanguage(language, record.detectedLanguage);
+      // 12. Output gate (defense in depth).
+      const gated = applyOutputPolicy(agent.response, {
+        ...deps.outputPolicy,
+        language: record.selectedLanguage,
+      });
+      decisions = gated.decisions;
+      const response = gated.response;
+      const final = validate.officialChatResponse(response);
+      if (!final.ok) throw new AiServiceError("invalid_response");
+      // 13. Persist the answer (and preference updates) atomically.
+      await persist(prepared, agent, response, ctx, record.selectedLanguage);
+      record.outcome = outcomeOf(response, agent.telemetry.route);
+      record.refused = response.refused;
+      record.needsClarification = response.needs_clarification;
+      record.sqlRowCount = response.sql_result ? response.sql_result.rows.length : null;
+      record.sourcesCount = response.sources.length;
+      record.retrievedCount = response.retrieved.length;
+      logger.info("chat.completed", {
+        request_id: ctx.requestId,
+        message_id: messageId,
+        route: agent.telemetry.route,
+        refused: response.refused,
+        ai_mode: ai.mode,
+        ai_latency_ms: latencyMs,
+        output_policy: decisions.length,
+      });
+      return response;
+    } catch (cause) {
+      // The deadline can expire while PostgreSQL is reporting an outage.
+      // Only translate cancellation from throwIfAborted, the queue timer or AI client.
+      const cancelled = signal.aborted && (
+        cause === signal.reason ||
+        (cause instanceof Error && cause.name === "AbortError" && cause.cause === signal.reason) ||
+        (cause instanceof AiServiceError && cause.failure === "aborted")
+      );
+      const err = cancelled
+        ? new AiServiceError(signal.reason === budget.reason ? "timeout" : "aborted")
+        : cause;
+      const appError = toAppError(err, logger, ctx.requestId);
+      record.httpStatus = appError.status;
+      record.outcome = appError.status < 500 ? "client_error" : "error";
+      record.errorCategory = err instanceof AiServiceError ? `ai_${err.failure}` : appError.code;
+      await markFailed(turn, record.errorCategory);
+      record.selectedLanguage ??= selectLanguage(language);
+      throw new AppError(appError.code, appError.details, record.selectedLanguage, { cause });
+    } finally {
+      // 14. Sanitized telemetry on every path.
+      record.latencyMs = Math.round(performance.now() - ctx.startedAt);
+      record.outputPolicy = decisions.map((d) => ({ rule: d.rule, action: d.action }));
+      await recordInteraction(db, logger, record);
+    }
+  }
+}
+
+/** Browser chat body: exactly { session_id, message }. */
+export function sessionChatRequest(input: unknown): { session_id: string; message: string } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new AppError("invalid_request");
+  const keys = Object.keys(input).sort().join(",");
+  const { session_id, message } = input as Record<string, unknown>;
+  if (keys !== "message,session_id" || typeof session_id !== "string" || typeof message !== "string" || !session_id || !message.trim()) {
+    throw new AppError("invalid_request", [{ path: "/", rule: "session chat body is { session_id, message }" }]);
+  }
+  validateText("message", message, LIMITS.messageChars);
+  validateText("session_id", session_id, LIMITS.sessionIdChars);
+  return { session_id, message };
 }
 
 export function toAppError(err: unknown, logger: Logger, requestId: string): AppError {

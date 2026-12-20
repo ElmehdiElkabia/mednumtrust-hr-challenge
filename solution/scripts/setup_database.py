@@ -4,6 +4,9 @@
   .venv/bin/python scripts/setup_database.py                      # load data, roles, permissions, vector tables
 
 Uses the administrator account from .env.admin. The chatbot itself never does.
+
+  python scripts/setup_database.py --from-environment             # in a container: every secret comes from
+                                                                  # the environment, no file is written
 """
 from __future__ import annotations
 
@@ -202,10 +205,11 @@ def checked_dimension(conn: psycopg.Connection) -> int:
 
 # --- Main ---
 
-def setup() -> None:
+def setup(from_environment: bool = False) -> None:
     from config import DatabaseSetupSettings, get_settings
 
-    ensure_credentials()
+    if not from_environment:
+        ensure_credentials()
     settings, admin = get_settings(), DatabaseSetupSettings()
     if settings.db_user != READER_ROLE or admin.db_writer_user != WRITER_ROLE:
         raise SetupError(f"role names are fixed by the migrations: use {READER_ROLE} and {WRITER_ROLE}")
@@ -238,12 +242,14 @@ def setup() -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--credentials-only", action="store_true", help="create missing secrets and stop")
+    parser.add_argument("--from-environment", action="store_true",
+                        help="take every secret from the environment and write no file (containers)")
     args = parser.parse_args()
     try:
         if args.credentials_only:
             ensure_credentials()
         else:
-            setup()
+            setup(from_environment=args.from_environment)
     except SetupError as exc:
         print(f"ERROR: {exc}")
         return 1

@@ -8,7 +8,7 @@ import ollama
 from pydantic import BaseModel, ValidationError
 
 from config import get_settings
-from timing import record, step
+from timing import count, record, step
 
 log = logging.getLogger(__name__)
 Reply = TypeVar("Reply", bound=BaseModel)
@@ -42,6 +42,7 @@ def ask_json(system: str, prompt: str, reply_type: type[Reply], max_tokens: int,
                 keep_alive=settings.model_keep_alive,
             )
         record("load", (response.load_duration or 0) / 1e9)
+        count(response)
         return reply_type.model_validate_json(response.message.content or "")
     except ValidationError:
         raise ModelError("The assistant returned an unreadable answer.") from None

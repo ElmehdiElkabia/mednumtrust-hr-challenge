@@ -1,6 +1,5 @@
 import { AssistantScreen } from "@/components/assistant/assistant-screen";
 import { COPY } from "@/components/assistant/copy";
-import { DEMO_DATA } from "@/components/assistant/demo-data";
 import { initialsOf } from "@/components/auth/validation";
 import { employeePrompt } from "@/components/employee/copy";
 import { HR_COPY, isMetric } from "@/components/hr/copy";
@@ -8,6 +7,8 @@ import { TEAM_COPY } from "@/components/manager/copy";
 import { workWeek } from "@/server/services/manager-overview";
 import { Unavailable } from "@/components/workspace/states";
 import { requireWorkspaceSession } from "@/server/auth/workspace-session";
+import { getAppContext } from "@/server/context";
+import { assistantHistory } from "@/server/services/assistant-history";
 
 export const metadata = { title: "Assistant · OSIRIS" };
 
@@ -36,23 +37,24 @@ export default async function AssistantPage({ searchParams }: PageProps<"/assist
   } else if (user.role === "employee" || user.role === "manager") {
     draft = employeePrompt(topic, language);
   }
-  // The existing sample transcript represents only the employee demo.
-  const sample =
-    user.persona === "employee"
-      ? DEMO_DATA
-      : {
-          activeConversationId: "new",
-          conversations: [],
-          turnsByConversation: {},
-          documents: {},
-          chunkLabels: {},
-        };
+  // The user's own conversations, as the server stored them. Never a sample transcript.
+  let history: Awaited<ReturnType<typeof assistantHistory>>;
+  try {
+    history = await assistantHistory(getAppContext().db, user);
+  } catch {
+    return <Unavailable />;
+  }
   return (
     <AssistantScreen
       key={user.employee_id + (draft ?? "")}
       initialDraft={draft}
       data={{
-        ...sample,
+        conversations: history.conversations,
+        turnsByConversation: history.turnsByConversation,
+        activeConversationId: history.conversations[0]?.id ?? "new",
+        // Document titles and versions are not loaded yet: citations show the source path.
+        documents: {},
+        chunkLabels: {},
         persona: {
           name: user.first_name + " " + user.last_name,
           initials: initialsOf(user.first_name, user.last_name),

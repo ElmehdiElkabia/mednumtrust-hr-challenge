@@ -439,11 +439,15 @@ def answer_message(user: UserContext, session_id: str, message: str) -> dict[str
 
 
 def answer_turn(user: UserContext, session_id: str, message: str,
-                message_id: uuid.UUID | None = None) -> tuple[dict[str, Any], str]:
+                message_id: uuid.UUID | None = None, conversation: Any = None) -> tuple[dict[str, Any], str]:
     """The official answer and the route it took (internal_api.py reports the route to the gateway).
 
     message_id: the identifier the gateway gives this answer; a new one when absent.
+    conversation: where the previous turn and the language preference come from, and where the turn is
+    saved. By default the agent's own tables (memory.py); internal_api.py passes the history the
+    gateway sends, so the conversation is stored once, by the gateway.
     """
+    conversation = conversation or memory
     start = time.perf_counter()
     timing.start()
     questions, language = [message], detect_language(message)
@@ -451,13 +455,13 @@ def answer_turn(user: UserContext, session_id: str, message: str,
         reason = refusal_reason(user, message)
         chosen = None if reason else memory.language_request(message)
         if chosen:
-            memory.save_language(user, chosen)
-        language = memory.preferred_language(user) or language
+            conversation.save_language(user, chosen)
+        language = conversation.preferred_language(user) or language
         if chosen and "?" not in message:
             reply = {"answer": MESSAGES["language"][chosen], "route": "preference"}
         else:
             if reason is None:
-                questions = complete_question(message, memory.last_turn(user, session_id))
+                questions = complete_question(message, conversation.last_turn(user, session_id))
                 # Checked again: a harmless follow-up can complete a forbidden question.
                 reason = next(filter(None, (refusal_reason(user, q) for q in questions if q != message)), None)
             reply = _refusal(reason, language) if reason else _answer(questions[0], user, language)
@@ -487,7 +491,7 @@ def answer_turn(user: UserContext, session_id: str, message: str,
     if reply["route"] in ("documents", "both") and not result["sources"]:
         reply["route"] += ":no_evidence"
     try:
-        memory.save_message(
+        conversation.save_message(
             user, session_id, message_id, question=message, rewritten=questions[0], route=reply["route"],
             answer=result["answer"], refused=result["refused"], sql=result["sql"],
             sources=[source["source_id"] for source in result["sources"]],

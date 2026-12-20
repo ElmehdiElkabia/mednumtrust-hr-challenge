@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/workspace/use-language";
+import { askAssistant } from "./api";
 import { AppRail } from "./app-rail";
 import { Composer } from "./composer";
 import { COPY } from "./copy";
@@ -16,6 +17,15 @@ import type { AssistantData, AssistantTurn, ConversationSummary, Selection } fro
 import { useMediaQuery } from "./use-media-query";
 
 const NEW = "new";
+
+/** A new conversation's session_id. getRandomValues also works on plain http (crypto.randomUUID does not). */
+function newSessionId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 const noopSubscribe = () => () => {};
 function useShortcutLabel(): string {
@@ -32,8 +42,7 @@ export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantDa
   const [conversations, setConversations] = useState<ConversationSummary[]>(data.conversations);
   const [activeId, setActiveId] = useState(initialDraft ? NEW : data.activeConversationId);
   const [turnsByConversation, setTurnsByConversation] = useState(data.turnsByConversation);
-  // The first answer's second source is open on arrival, as in the direction's first viewport.
-  const [selection, setSelection] = useState<Selection | null>(initialDraft ? null : { turnId: "t-1", entryKey: "doc-1" });
+  const [selection, setSelection] = useState<Selection | null>(null);
   // True once the person opens a source themselves: the rest of the thread steps back.
   const [focused, setFocused] = useState(false);
   const [seenLearned, setSeenLearned] = useState<Record<string, boolean>>({});
@@ -50,6 +59,8 @@ export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantDa
   const selectedTurn = selection ? (turns?.find((x) => x.id === selection.turnId) ?? null) : null;
   const selectedEntry = selectedTurn ? (provenanceEntries(selectedTurn, data.documents).find((e) => e.key === selection?.entryKey) ?? null) : null;
   const roleLabel = t.roles[data.persona.role];
+  // One question at a time per conversation: a follow-up needs the previous answer as its context.
+  const busy = turns?.some((x) => x.pending) ?? false;
 
   useEffect(() => {
     if (initialDraft || location.hash === "#question") composerEl?.focus();
@@ -90,19 +101,26 @@ export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantDa
     setFocused(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
     const question = draft.trim();
-    if (!question) return;
+    if (!question || busy) return;
     let target = activeId;
     if (target === NEW) {
-      target = `c-${Date.now()}`;
+      target = newSessionId();
       const conversation: ConversationSummary = { id: target, title: question.length > 60 ? `${question.slice(0, 57)}…` : question, group: "today" };
       setConversations((list) => [conversation, ...list]);
       setActiveId(target);
     }
-    const turn: AssistantTurn = { id: `t-${Date.now()}`, question, response: null };
+    const turnId = `t-${newSessionId()}`;
+    const turn: AssistantTurn = { id: turnId, question, response: null, pending: true };
     setTurnsByConversation((all) => ({ ...all, [target]: [...(all[target] ?? []), turn] }));
     setDraft("");
+    // The answer comes from the real assistant through the Next.js backend, or not at all: on failure
+    // the turn says so and no answer is shown in its place.
+    const result = await askAssistant(target, question);
+    const settle = (x: AssistantTurn): AssistantTurn =>
+      x.id !== turnId ? x : result.ok ? { ...x, pending: false, response: result.data } : { ...x, pending: false, error: result.error };
+    setTurnsByConversation((all) => ({ ...all, [target]: (all[target] ?? []).map(settle) }));
   };
 
   const fillComposer = (question: string) => {
@@ -142,6 +160,7 @@ export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantDa
                 <Turn
                   key={turn.id}
                   t={t}
+                  sessionId={activeId}
                   turn={turn}
                   documents={data.documents}
                   roleLabel={roleLabel}
@@ -156,7 +175,7 @@ export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantDa
             )}
           </div>
         </div>
-        <Composer t={t} value={draft} onChange={setDraft} onSubmit={submit} onElement={setComposerEl} />
+        <Composer t={t} value={draft} onChange={setDraft} onSubmit={() => void submit()} onElement={setComposerEl} busy={busy} />
       </section>
 
       {isWide && selectedEntry ? (

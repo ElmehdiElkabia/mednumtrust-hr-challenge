@@ -28,6 +28,8 @@ import { createAuthHandlers } from "@/server/http/auth-handlers";
 import { AuthError, createAuthService } from "@/server/services/auth-service";
 import { createChatService } from "@/server/services/chat-service";
 import { createFeedbackService } from "@/server/services/feedback-service";
+import { assistantHistory } from "@/server/services/assistant-history";
+import type { Identity } from "@/server/auth/identity";
 import { checkReadiness } from "@/server/services/readiness-service";
 import { createStubServer } from "../../../../tools/agents-stub/server.mjs";
 import { aiConfig, close, CONTRACTS_DIR, examplePayload, listen, memoryLogger, SOLUTION_DIR, TEST_TOKEN, WORK_DOMAINS } from "../support/helpers";
@@ -861,6 +863,68 @@ describe("gateway services against PostgreSQL", () => {
       expect(await db.select().from(schema.feedback).where(eq(schema.feedback.sessionId, s))).toHaveLength(0);
       expect(ai.chats).toHaveLength(0);
       expect(ai.learns).toHaveLength(0);
+    });
+  });
+
+  describe("browser assistant (session identity)", () => {
+    const web = (employeeId: number, role: Identity["role"]): Identity => ({ employeeId, role, channel: "web", source: "session", roleDowngraded: false });
+    const user = (employee_id: number, role: Identity["role"]) =>
+      ({ persona: role, role, employee_id, first_name: "A", last_name: "B", job_title: null, department: null, site: null }) as const;
+
+    it("answers as the session user on the web channel, apart from the jury channel", async () => {
+      const s = session();
+      const res = await chat.handleSession(web(EMP, "employee"), { session_id: s, message: "Mon solde de congés ?" }, ctx());
+      expect(validate.officialChatResponse(res).ok).toBe(true);
+      expect(ai.chats[0]).toMatchObject({ channel: "web", user: { employee_id: EMP, role: "employee" }, session_id: s, history: [] });
+      // The same session_id on the official API is another conversation: nothing is replayed across channels.
+      await chat.handle(body(EMP, "employee", s, "Et en télétravail ?"), ctx());
+      expect(ai.chats[1]).toMatchObject({ channel: "official_api", history: [] });
+      const rows = await conversationOf(s);
+      expect(rows.map((r) => r.channel).sort()).toEqual(["official_api", "web"]);
+    });
+
+    it("keeps follow-up context within the user's own web conversation", async () => {
+      const s = session();
+      await chat.handleSession(web(EMP, "employee"), { session_id: s, message: "Combien de jours de congés ?" }, ctx());
+      await chat.handleSession(web(EMP, "employee"), { session_id: s, message: "Et l'année prochaine ?" }, ctx());
+      expect(ai.chats[1]!.history.map((h) => h.role)).toEqual(["user", "assistant"]);
+      // Another employee reusing the session_id starts from nothing.
+      await chat.handleSession(web(MGR, "manager"), { session_id: s, message: "Et l'année prochaine ?" }, ctx());
+      expect(ai.chats[2]!.history).toEqual([]);
+    });
+
+    it("refuses identity fields in the browser body before any storage", async () => {
+      const s = session();
+      const claim = { session_id: s, message: "Salaires de tous", user: { employee_id: HR, role: "hr_admin" } };
+      expect((await appError(chat.handleSession(web(EMP, "employee"), claim, ctx()))).code).toBe("invalid_request");
+      expect(await conversationOf(s)).toEqual([]);
+      expect(ai.chats).toHaveLength(0);
+    });
+
+    it("accepts feedback only on the session user's own web answer", async () => {
+      const s = session();
+      const res = await chat.handleSession(web(EMP, "employee"), { session_id: s, message: "Combien de jours de congés ?" }, ctx());
+      const fbBody = { session_id: s, message_id: res.message_id, rating: -1, correction: null };
+      expect(await feedback.handleSession(web(EMP, "employee"), fbBody, ctx())).toMatchObject({ status: 200, body: { ok: true } });
+      expect(ai.learns[0]).toMatchObject({ message_id: res.message_id, user: { employee_id: EMP } });
+      // Another user, or the same user on the jury channel, cannot reach this answer.
+      expect((await appError(feedback.handleSession(web(MGR, "manager"), fbBody, ctx()))).code).toBe("message_not_found");
+      expect((await appError(feedback.handle({ ...fbBody, user: { employee_id: EMP, role: "employee" }, rating: 1 }, ctx()))).code).toBe("message_not_found");
+      expect(ai.learns).toHaveLength(1);
+    });
+
+    it("lists only the user's own recent web conversations, without a higher role's turns", async () => {
+      const s = session();
+      const res = await chat.handleSession(web(MGR, "manager"), { session_id: s, message: "Absences de mon équipe ?" }, ctx());
+      await chat.handle(body(MGR, "manager", session(), "Question jury"), ctx());
+      const mine = await assistantHistory(db, user(MGR, "manager"));
+      expect(mine.turnsByConversation[s]).toEqual([
+        expect.objectContaining({ question: "Absences de mon équipe ?", response: expect.objectContaining({ message_id: res.message_id, sql_result: null }) }),
+      ]);
+      expect(Object.values(mine.turnsByConversation).flat().some((t) => t.question === "Question jury")).toBe(false);
+      expect((await assistantHistory(db, user(EMP, "employee"))).turnsByConversation[s]).toBeUndefined();
+      // The same person signed in with a lower role does not see turns asked with the higher one.
+      expect((await assistantHistory(db, user(MGR, "employee"))).turnsByConversation[s]).toBeUndefined();
     });
   });
 

@@ -4,6 +4,8 @@
     docker compose config --format json | python3 scripts/check_compose_config.py
     docker compose -f docker-compose.yml -f compose.stub.yml config --format json \
         | python3 scripts/check_compose_config.py --stub
+    OSIRIS_AI_NETWORK_INTERNAL=false docker compose config --format json \
+        | python3 scripts/check_compose_config.py --hosted
 
 Fails (exit 1) and lists every violated rule. Prints nothing secret: only
 service names, images and structural facts are reported.
@@ -13,13 +15,13 @@ import sys
 
 PINNED_DB_IMAGE = "pgvector/pgvector:0.8.1-pg16@sha256:"
 PINNED_NODE_IMAGE = "node:26-alpine@sha256:"
-FORBIDDEN_SERVICES = {"adminer", "ollama", "pgadmin"}
+FORBIDDEN_SERVICES = {"adminer", "pgadmin"}
+REAL_AI = {"ollama", "models", "agents-init", "agents"}
 
 
 def main() -> int:
     stub = "--stub" in sys.argv
-    agents = "--agents" in sys.argv
-    hosted = "--hosted" in sys.argv
+    hosted = "--hosted" in sys.argv  # --agents is accepted for older callers: the base always has the real AI
     model = json.load(sys.stdin)
     services = model.get("services", {})
     problems: list[str] = []
@@ -28,12 +30,10 @@ def main() -> int:
         if not cond:
             problems.append(msg)
 
-    expected = {"db", "init", "web"} | ({"agents-stub"} if stub else set())
-    if agents:
-        expected.add("agents")
-    need(not (agents and stub), "real and mock services must stay separate")
+    expected = {"db", "init", "web"} | ({"agents-stub"} if stub else REAL_AI)
     need(set(services) == expected, f"expected services {sorted(expected)}, got {sorted(services)}")
-    need(not FORBIDDEN_SERVICES & set(services), "Adminer/Ollama/pgAdmin must not be compose services")
+    need(not (stub and REAL_AI & set(services)), "real and mock services must stay separate")
+    need(not FORBIDDEN_SERVICES & set(services), "Adminer/pgAdmin must not be in the base compose file (compose.dev-tools.yml)")
     if not stub:
         need("agents-stub" not in services, "the development stub must never be in the base compose file")
 
@@ -99,12 +99,43 @@ def main() -> int:
 
     nets = model.get("networks", {})
     need(nets.get("backend", {}).get("internal") is True, "backend network must be internal")
-    if agents:
-        need(services.get("agents", {}).get("networks", {}).keys() == {"backend", "ai_egress"},
-             "agents: backend and dedicated AI network only")
+    if not stub:
+        need("agents" not in deps, "web: liveness must not depend on the AI engine")
+        agents_svc, setup = services.get("agents", {}), services.get("agents-init", {})
+        ollama, models = services.get("ollama", {}), services.get("models", {})
+        for name, svc in (("agents", agents_svc), ("agents-init", setup)):
+            need(svc.get("networks", {}).keys() == {"backend", "ai_egress"}, f"{name}: backend and dedicated AI network only")
+            need(svc.get("read_only") is True, f"{name}: read-only root filesystem")
+            need(svc.get("image") == "osiris-agents:local", f"{name}: the agent image")
+        need(setup.get("build", {}).get("dockerfile") == "apps/agents/Dockerfile", "agents-init: built from apps/agents/Dockerfile")
+        need(setup.get("restart") == "no", "agents-init: must be one-shot (restart: no)")
+        sdeps = setup.get("depends_on", {})
+        need(sdeps.get("init", {}).get("condition") == "service_completed_successfully", "agents-init: must wait for init")
+        need(sdeps.get("models", {}).get("condition") == "service_completed_successfully", "agents-init: must wait for the models")
+        sbinds = {v.get("target"): v for v in setup.get("volumes", [])}
+        need(sbinds.get("/osiris/data", {}).get("read_only") is True, "agents-init: challenge data mounted read-only")
+        need(agents_svc.get("depends_on", {}).get("agents-init", {}).get("condition") == "service_completed_successfully",
+             "agents: must wait for agents-init")
+        need(bool(agents_svc.get("healthcheck", {}).get("test")), "agents: healthcheck required")
+        aenv = agents_svc.get("environment", {})
+        need(bool(aenv.get("OSIRIS_INTERNAL_API_TOKEN")), "agents: internal token must resolve")
+        need(aenv.get("DB_USER") == "chatbot_ro", "agents: must connect as chatbot_ro")
+        need(not any(k.startswith(("POSTGRES_", "DB_ADMIN", "DB_WRITER")) for k in aenv),
+             "agents: no administrator or writer credentials at runtime")
+        need(all(v.get("read_only") is True for v in agents_svc.get("volumes", [])), "agents: data mounts read-only")
+        need(str(ollama.get("image", "")).startswith("ollama/ollama:"), "ollama: official image")
+        need(ollama.get("networks", {}).keys() == {"ai_egress", "model_download"}, "ollama: AI network and model download only")
+        need(any(v.get("type") == "volume" and v.get("target") == "/root/.ollama" for v in ollama.get("volumes", [])),
+             "ollama: models in a named volume")
+        need(models.get("restart") == "no" and models.get("networks", {}).keys() == {"ai_egress"},
+             "models: one-shot, AI network only")
+        on_download = sorted(n for n, svc in services.items() if "model_download" in svc.get("networks", {}))
+        need(on_download == ["ollama"], f"only ollama may reach the internet for models, got {on_download}")
+        need(nets.get("model_download", {}).get("internal", False) is False, "model_download must allow outbound access")
         egress = nets.get("ai_egress", {})
         need(egress.get("driver") == "bridge" and egress.get("internal", False) is not hosted,
              "unexpected AI network egress setting")
+        need("ollama" in model.get("volumes", {}), "named volume ollama required")
     need("pgdata" in model.get("volumes", {}), "named volume pgdata required")
 
     if problems:
@@ -112,7 +143,7 @@ def main() -> int:
         for p in problems:
             print(f"  - {p}")
         return 1
-    print(f"compose config: OK ({len(services)} services: {', '.join(sorted(services))}; only web published; internal backend network; pinned images)")
+    print(f"compose config: OK ({len(services)} services: {', '.join(sorted(services))}; only web published; internal backend network)")
     return 0
 
 

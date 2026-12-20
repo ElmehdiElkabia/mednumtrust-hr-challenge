@@ -17,6 +17,10 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, chatbot_ro, knowledge_wri
 
 ALTER ROLE chatbot_ro SET default_transaction_read_only = on;
 
+-- The identity of each transaction is set with set_config (see connection.py). A database shared with the
+-- platform revokes set_config from PUBLIC, so the chatbot account gets it by name. No effect elsewhere.
+GRANT EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) TO chatbot_ro;
+
 -- PostgreSQL lets every role create large objects by default.
 REVOKE EXECUTE ON FUNCTION lo_creat(integer), lo_create(oid), lo_from_bytea(oid, bytea) FROM PUBLIC;
 

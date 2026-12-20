@@ -282,6 +282,61 @@ export async function setAnswerLanguage(tx: DbExecutor, employeeId: number, lang
     .onConflictDoUpdate({ target: userPreferences.employeeId, set: { answerLanguage: lang, updatedAt: sql`now()` } });
 }
 
+export type StoredExchange = {
+  sessionId: string;
+  question: string;
+  answer: string;
+  messageId: string;
+  refused: boolean;
+  needsClarification: boolean;
+  rewrittenQuestion: string | null;
+  sqlText: string | null;
+  sources: StoredSource[];
+  retrieved: StoredRetrieved[];
+  askedAt: Date;
+};
+
+/**
+ * The caller's own recent conversations on one channel, with their completed exchanges in order.
+ * Always scoped to one employee; turns asked under a more privileged role are left out.
+ */
+export async function recentExchanges(
+  db: DbExecutor,
+  key: { employeeId: number; channel: Channel; since: Date },
+  roles: BusinessRoleName[],
+  limits: { conversations: number; exchanges: number },
+): Promise<{ conversations: { sessionId: string; lastMessageAt: Date }[]; exchanges: StoredExchange[] }> {
+  const recent = await db.select({ id: conversations.conversationId, sessionId: conversations.sessionId, lastMessageAt: conversations.lastMessageAt })
+    .from(conversations)
+    .where(and(eq(conversations.employeeId, key.employeeId), eq(conversations.channel, key.channel), sql`${conversations.lastMessageAt} >= ${key.since}`))
+    .orderBy(desc(conversations.lastMessageAt)).limit(limits.conversations);
+  if (recent.length === 0) return { conversations: [], exchanges: [] };
+  const q = alias(messages, "question");
+  const rows = await db.select({
+    conversationId: messages.conversationId,
+    question: q.content,
+    answer: messages.content,
+    messageId: messages.messageId,
+    refused: messages.refused,
+    needsClarification: messages.needsClarification,
+    rewrittenQuestion: messages.rewrittenQuestion,
+    sqlText: messages.sqlText,
+    sources: messages.sources,
+    retrieved: messages.retrieved,
+    askedAt: q.createdAt,
+  }).from(messages).innerJoin(q, and(eq(q.messageId, messages.replyTo), eq(q.conversationId, messages.conversationId)))
+    .where(and(inArray(messages.conversationId, recent.map((c) => c.id)), eq(messages.author, "assistant"), eq(q.author, "user"),
+      eq(messages.status, "completed"), eq(q.status, "completed"), inArray(messages.userRole, roles), inArray(q.userRole, roles)))
+    .orderBy(asc(q.seq)).limit(limits.exchanges);
+  const sessionOf = new Map(recent.map((c) => [c.id, c.sessionId]));
+  return {
+    conversations: recent.map((c) => ({ sessionId: c.sessionId, lastMessageAt: c.lastMessageAt ?? key.since })),
+    exchanges: rows.map(({ conversationId, refused, needsClarification, ...row }) => ({
+      ...row, sessionId: sessionOf.get(conversationId)!, refused: refused ?? false, needsClarification: needsClarification ?? false,
+    })),
+  };
+}
+
 /** Messages of a conversation in order (used by tests and future UI). */
 export async function listMessages(tx: DbExecutor, conversationId: string) {
   return tx.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(asc(messages.seq));
