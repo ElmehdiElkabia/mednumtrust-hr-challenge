@@ -1,0 +1,558 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T00:29:52+00:00",
+  "title": "Design System: OSIRIS",
+  "extensions": {
+    "colorMeta": {
+      "wall": {
+        "role": "primary",
+        "displayName": "Gallery Wall Teal",
+        "canonical": "#123b41",
+        "tonalRamp": [
+          "#0a2226",
+          "#123b41",
+          "#1a4a51",
+          "#2d5a60",
+          "#4f7c81",
+          "#93b2b1",
+          "#c4d8d7",
+          "#f1f6f6"
+        ]
+      },
+      "wall-raised": {
+        "role": "primary",
+        "displayName": "Wall Raised",
+        "canonical": "#1a4a51"
+      },
+      "wall-line": {
+        "role": "primary",
+        "displayName": "Wall Line",
+        "canonical": "#2d5a60"
+      },
+      "wall-ink": {
+        "role": "primary",
+        "displayName": "Wall Ink",
+        "canonical": "#f1f6f6"
+      },
+      "wall-ink-2": {
+        "role": "primary",
+        "displayName": "Wall Ink Secondary",
+        "canonical": "#c4d8d7"
+      },
+      "wall-ink-3": {
+        "role": "primary",
+        "displayName": "Wall Ink Tertiary",
+        "canonical": "#93b2b1"
+      },
+      "proof": {
+        "role": "secondary",
+        "displayName": "Proof Cyan",
+        "canonical": "#1aa6c4",
+        "tonalRamp": [
+          "#06323c",
+          "#0b6f86",
+          "#1290ab",
+          "#1aa6c4",
+          "#62c3d8",
+          "#a7dfeb",
+          "#def2f7",
+          "#f1f9fb"
+        ]
+      },
+      "proof-ink": {
+        "role": "secondary",
+        "displayName": "Proof Ink",
+        "canonical": "#0b6f86"
+      },
+      "proof-wash": {
+        "role": "secondary",
+        "displayName": "Proof Wash",
+        "canonical": "#def2f7"
+      },
+      "proof-tint": {
+        "role": "secondary",
+        "displayName": "Proof Tint",
+        "canonical": "#f1f9fb"
+      },
+      "brass": {
+        "role": "tertiary",
+        "displayName": "Credit Brass",
+        "canonical": "#a88a4e",
+        "tonalRamp": [
+          "#2f2610",
+          "#6b5628",
+          "#8a7038",
+          "#a88a4e",
+          "#c4ab7c",
+          "#dccbaa",
+          "#ede3cf",
+          "#f6f1e6"
+        ]
+      },
+      "brass-ink": {
+        "role": "tertiary",
+        "displayName": "Brass Ink",
+        "canonical": "#6b5628"
+      },
+      "brass-wash": {
+        "role": "tertiary",
+        "displayName": "Brass Wash",
+        "canonical": "#f6f1e6"
+      },
+      "alert": {
+        "role": "state",
+        "displayName": "Alert",
+        "canonical": "#a8322a",
+        "tonalRamp": [
+          "#3a110e",
+          "#6e211b",
+          "#a8322a",
+          "#c85a52",
+          "#de8f89",
+          "#efc1bd",
+          "#f7dcd9",
+          "#fbeeec"
+        ]
+      },
+      "alert-wash": {
+        "role": "state",
+        "displayName": "Alert Wash",
+        "canonical": "#fbeeec"
+      },
+      "caution": {
+        "role": "state",
+        "displayName": "Caution",
+        "canonical": "#8a5a00",
+        "tonalRamp": [
+          "#2e1e00",
+          "#5c3c00",
+          "#8a5a00",
+          "#b07d22",
+          "#cfa75e",
+          "#e6cd9c",
+          "#f3e4c6",
+          "#fbf3e3"
+        ]
+      },
+      "caution-wash": {
+        "role": "state",
+        "displayName": "Caution Wash",
+        "canonical": "#fbf3e3"
+      },
+      "n-0": {
+        "role": "neutral",
+        "displayName": "Neutral 0",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-1": {
+        "role": "neutral",
+        "displayName": "Neutral 1",
+        "canonical": "#f3f5f4",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-2": {
+        "role": "neutral",
+        "displayName": "Neutral 2",
+        "canonical": "#e5eae9",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-3": {
+        "role": "neutral",
+        "displayName": "Neutral 3",
+        "canonical": "#cbd3d2",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-4": {
+        "role": "neutral",
+        "displayName": "Neutral 4",
+        "canonical": "#aab6b7",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-5": {
+        "role": "neutral",
+        "displayName": "Neutral 5",
+        "canonical": "#889597",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-6": {
+        "role": "neutral",
+        "displayName": "Neutral 6",
+        "canonical": "#5f6d72",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-7": {
+        "role": "neutral",
+        "displayName": "Neutral 7",
+        "canonical": "#45545a",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-8": {
+        "role": "neutral",
+        "displayName": "Neutral 8",
+        "canonical": "#2e3b40",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-9": {
+        "role": "neutral",
+        "displayName": "Neutral 9",
+        "canonical": "#172225",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      },
+      "n-10": {
+        "role": "neutral",
+        "displayName": "Neutral 10",
+        "canonical": "#0b1416",
+        "tonalRamp": [
+          "#0b1416",
+          "#172225",
+          "#2e3b40",
+          "#45545a",
+          "#5f6d72",
+          "#889597",
+          "#cbd3d2",
+          "#f3f5f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "OSIRIS on the rail, set in type until a mark exists."
+      },
+      "evidence-title": {
+        "displayName": "Evidence title",
+        "purpose": "Document title atop the evidence panel, Source Serif 4 italic."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "SQL evidence heading."
+      },
+      "answer": {
+        "displayName": "Answer",
+        "purpose": "Assistant answers, max 65ch."
+      },
+      "passage": {
+        "displayName": "Passage",
+        "purpose": "Cited passage in the evidence panel, max 60ch."
+      },
+      "cartel-title": {
+        "displayName": "Cartel title",
+        "purpose": "Document titles inside a provenance label, italic."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Questions, composer, empty-state prompts."
+      },
+      "ui": {
+        "displayName": "UI",
+        "purpose": "Buttons, rail items, label state copy."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Locators, section and version lines, hints."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase label headers, rail groups, evidence section headings, tags."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Locators, paths, SQL, result cells, scores, citation numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "cited-underline",
+        "value": "inset 0 -2px 0 var(--color-proof)",
+        "purpose": "Underline of the cited span only; the system has no elevation shadows."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The cite draw curve."
+      },
+      {
+        "name": "osiris-cite-draw",
+        "value": "background-size 0% to 100%, 700ms ease-out-expo, 120ms delay",
+        "purpose": "The one authored motion: the cited span drawn in when its source opens; disabled under reduced motion."
+      },
+      {
+        "name": "turn-dim",
+        "value": "opacity 1 to 0.7, 300ms ease-out",
+        "purpose": "Other turns step back while a source is open."
+      },
+      {
+        "name": "evidence-enter",
+        "value": "fade in + slide 8px from right, 300ms",
+        "purpose": "Evidence content swap."
+      },
+      {
+        "name": "learned-new-fade",
+        "value": "opacity 1 to 0, 700ms, after 1.6s fully in view",
+        "purpose": "The 'nouveau' tag on the learned credit fades once seen."
+      },
+      {
+        "name": "sheet",
+        "value": "slide in 300ms, out 200ms; overlay n-10 at 35%",
+        "purpose": "Rail and evidence sheets below their breakpoints."
+      },
+      {
+        "name": "thread-scroll",
+        "value": "smooth; instant under prefers-reduced-motion",
+        "purpose": "Auto-scroll to the newest turn."
+      },
+      {
+        "name": "control-transition",
+        "value": "color/background 150ms",
+        "purpose": "Buttons and rows."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "Rail inline at 248px; below it the rail is a left sheet."
+      },
+      {
+        "name": "xl",
+        "value": "1280px",
+        "purpose": "Evidence column inline at 452px; below it evidence is a right sheet."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Teal action: send and submit correction; stays teal when the composer is empty.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/></svg>Envoyer</button>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-btn-primary{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:6px;background:var(--wall);color:var(--wall-ink);font:500 13px/20px var(--sans);cursor:pointer;transition:background-color 150ms;}.ds-btn-primary:hover{background:var(--wall-raised);}.ds-btn-primary:active{background:var(--wall);}.ds-btn-primary:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}.ds-btn-primary:disabled{opacity:.45;pointer-events:none;}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action, used for clarification follow-ups.",
+      "html": "<button class=\"ds-btn-outline\">Mes congés payés</button>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-btn-outline{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:1px solid var(--n3);border-radius:6px;background:var(--n0);color:var(--n9);font:500 13px/20px var(--sans);cursor:pointer;transition:background-color 150ms,border-color 150ms;}.ds-btn-outline:hover{border-color:var(--n4);background:var(--n1);}.ds-btn-outline:active{background:var(--n2);}.ds-btn-outline:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}"
+    },
+    {
+      "name": "Quiet Inline Button",
+      "kind": "button",
+      "refersTo": "button-quiet-inline",
+      "description": "Feedback actions under each answer.",
+      "html": "<button class=\"ds-btn-quiet\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 10v12\"/><path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\"/></svg>Utile</button>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-btn-quiet{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 6px;border:0;border-radius:4px;background:transparent;color:var(--n6);font:500 12px/1.1rem var(--sans);cursor:pointer;transition:color 150ms;}.ds-btn-quiet:hover{color:var(--n9);}.ds-btn-quiet[aria-pressed=true],.ds-btn-quiet:active{color:var(--n9);}.ds-btn-quiet:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}"
+    },
+    {
+      "name": "Citation Marker",
+      "kind": "chip",
+      "refersTo": "citation-marker",
+      "description": "Inline proof numeral in an answer; filled when its source is open.",
+      "html": "<p class=\"ds-answer\">Indemnité de 2,80 € par jour<button class=\"ds-cite\">1</button>, plafonnée à 56 €<button class=\"ds-cite\" aria-pressed=\"true\">2</button>.</p>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-answer{font:400 15.5px/1.62 var(--sans);color:var(--n9);margin:0;}.ds-cite{display:inline-grid;place-items:center;height:18px;min-width:18px;margin:0 2px;padding:0 4px;transform:translateY(-2px);vertical-align:middle;border:0;border-radius:4px;background:var(--proof-wash);color:var(--proof-ink);font:600 11px/1 var(--mono);cursor:pointer;transition:background-color 150ms,color 150ms;}.ds-cite:hover{background:var(--proof);color:var(--n0);}.ds-cite[aria-pressed=true],.ds-cite:active{background:var(--proof-ink);color:var(--n0);}.ds-cite:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}"
+    },
+    {
+      "name": "Provenance Label",
+      "kind": "card",
+      "refersTo": "provenance-label",
+      "description": "Signature wall cartel hung from its answer by a hairline leader: entries, set-aside version, learned credit.",
+      "html": "<div class=\"ds-label\"><div class=\"ds-label-head\"><span>Provenance</span><span class=\"ds-aside\">2 sources</span></div><ul class=\"ds-entries\"><li><button class=\"ds-entry\"><span class=\"ds-n\">1</span><span><span class=\"ds-title\">Politique de Télétravail v3 (2026)</span><span class=\"ds-meta\"> · p.1 §2</span><span class=\"ds-line\">2. Nombre de jours autorisés · version 3.0 en vigueur</span></span></button></li><li><button class=\"ds-entry\" aria-pressed=\"true\"><span class=\"ds-n\">2</span><span><span class=\"ds-title\">Politique de Télétravail v3 (2026)</span><span class=\"ds-meta\"> · p.1 §3</span><span class=\"ds-line\">3. Indemnisation et équipement · version 3.0 en vigueur</span></span></button></li><li class=\"ds-aside-row\"><span class=\"ds-dash\">–</span><span><span class=\"ds-struck\">Politique de télétravail v2</span><span class=\"ds-line\">archivée, écartée au profit de la version 3.0</span></span></li></ul><p class=\"ds-credit\"><span class=\"ds-dot\"></span><span><b>Règle apprise d’une correction RH</b> : solde = acquis + reportés − pris</span><span class=\"ds-new\">Nouveau</span></p></div>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-label{position:relative;margin:14px 0 0 24px;max-width:440px;border:1px solid var(--n3);background:var(--n0);padding:12px 16px 10px;font-family:var(--sans);color:var(--n9);}.ds-label::before{content:'';position:absolute;top:18px;left:-24px;width:24px;border-top:1px solid var(--n3);}.ds-label-head{display:flex;justify-content:space-between;margin-bottom:6px;font:600 11px/1rem var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--n6);}.ds-aside{letter-spacing:.08em;}.ds-entries{list-style:none;margin:0;padding:0;}.ds-entries li{border-top:1px solid var(--n2);}.ds-entries li:first-child{border-top:0;}.ds-entry{display:grid;grid-template-columns:22px 1fr;column-gap:8px;width:calc(100% + 32px);margin:0 -16px;padding:6px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:background-color 150ms;}.ds-entry:hover{background:var(--n1);}.ds-entry[aria-pressed=true]{background:var(--proof-tint);}.ds-entry:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}.ds-n{display:grid;place-items:center;height:18px;min-width:18px;margin-top:2px;border-radius:4px;font:600 11px/1 var(--mono);color:var(--proof-ink);}.ds-entry[aria-pressed=true] .ds-n{background:var(--proof-ink);color:var(--n0);}.ds-title{font:italic 500 14.5px/1.43 var(--serif);color:var(--n9);}.ds-meta{font-size:12px;color:var(--n6);}.ds-line{display:block;font-size:12px;line-height:1.1rem;color:var(--n6);}.ds-aside-row{display:grid;grid-template-columns:22px 1fr;column-gap:8px;padding:6px 0;}.ds-dash{font:11px var(--mono);color:var(--n5);}.ds-struck{font:italic 14.5px var(--serif);color:var(--n6);text-decoration:line-through;text-decoration-color:var(--n5);}.ds-credit{display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;padding:8px 10px;border-radius:4px;background:var(--brass-wash);color:var(--brass-ink);font-size:12px;line-height:1.1rem;}.ds-credit b{font-weight:600;}.ds-dot{flex:none;width:6px;height:6px;margin-top:5px;border-radius:50%;background:var(--brass);}.ds-new{flex:none;padding:0 6px;border:1px solid rgba(168,138,78,.5);border-radius:4px;font-size:11px;font-weight:600;letter-spacing:.025em;text-transform:uppercase;transition:opacity 700ms;}"
+    },
+    {
+      "name": "Evidence Passage",
+      "kind": "custom",
+      "refersTo": "evidence-panel",
+      "description": "Evidence panel body: serif title, mono locator, tags, the passage with the cited span drawn in.",
+      "html": "<section class=\"ds-ev\"><h2 class=\"ds-ev-head\"><span class=\"ds-ev-n\">2</span>Source</h2><div class=\"ds-ev-body\"><p class=\"ds-ev-title\">Politique de Télétravail v3 (2026)</p><p class=\"ds-ev-path\">RH-Politiques/Politique_Teletravail_v3_2026.pdf · p.1 §3</p><div class=\"ds-tags\"><span class=\"ds-tag\">En vigueur</span><span class=\"ds-tag\">Version 3.0</span><span class=\"ds-tag\">FR</span></div><h3 class=\"ds-h\">3. Indemnisation et équipement</h3><p class=\"ds-passage\">MedNumTrust verse <mark class=\"ds-cited\">une indemnité de télétravail de 2,80 € par jour télétravaillé</mark>. Une allocation d’équipement unique est versée sur justificatif.</p></div></section>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-ev{background:var(--n0);font-family:var(--sans);color:var(--n9);max-width:452px;}.ds-ev-head{display:flex;align-items:center;gap:8px;height:56px;margin:0;padding:0 24px;border-bottom:1px solid var(--n2);font:600 15px var(--sans);}.ds-ev-n{display:grid;place-items:center;height:18px;min-width:18px;padding:0 4px;border-radius:4px;background:var(--proof-ink);color:var(--n0);font:600 11px/1 var(--mono);}.ds-ev-body{padding:20px 24px;}.ds-ev-title{margin:0;font:italic 500 19px/1.375 var(--serif);}.ds-ev-path{margin:4px 0 0;font:11.5px var(--mono);color:var(--n6);word-break:break-all;}.ds-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;}.ds-tag{padding:2px 8px;border:1px solid var(--n4);border-radius:4px;background:var(--n0);color:var(--n8);font:600 11px/1rem var(--sans);}.ds-h{margin:24px 0 8px;font:600 11px/1rem var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--n6);}.ds-passage{margin:0;max-width:60ch;font:400 15px/1.65 var(--serif);color:var(--n7);}.ds-cited{background-image:linear-gradient(var(--proof-wash),var(--proof-wash));background-repeat:no-repeat;background-size:100% 100%;background-color:transparent;box-shadow:inset 0 -2px 0 var(--proof);color:var(--n10);-webkit-box-decoration-break:clone;box-decoration-break:clone;animation:ds-cite-draw 700ms var(--ease) 120ms both;}@keyframes ds-cite-draw{from{background-size:0% 100%;}to{background-size:100% 100%;}}@media (prefers-reduced-motion:reduce){.ds-cited{animation:none;}}"
+    },
+    {
+      "name": "Retrieved Score Row",
+      "kind": "custom",
+      "refersTo": "evidence-panel",
+      "description": "Ranked retrieved passages with monochrome score bars on the neutral ramp; archived rows struck.",
+      "html": "<ul class=\"ds-scores\"><li><span>Télétravail v3 · §3 Indemnisation</span><span class=\"ds-bar\"><span style=\"width:91%;background:var(--n8)\"></span></span><span class=\"ds-score\">0,91</span></li><li><span>FAQ RH · Télétravail</span><span class=\"ds-bar\"><span style=\"width:62%;background:var(--n6)\"></span></span><span class=\"ds-score\">0,62</span></li><li><span class=\"ds-arch\">Télétravail v2 · Indemnité</span><span class=\"ds-bar\"><span style=\"width:58%;background:var(--n3)\"></span></span><span class=\"ds-score\">0,58</span></li></ul>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-scores{list-style:none;margin:0;padding:0;max-width:404px;font:12.5px var(--sans);}.ds-scores li{display:grid;grid-template-columns:1fr 84px 40px;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--n2);color:var(--n8);}.ds-scores li>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.ds-arch{color:var(--n6);text-decoration:line-through;text-decoration-color:var(--n5);}.ds-bar{height:6px;background:var(--n2);}.ds-bar>span{display:block;height:6px;}.ds-score{text-align:right;font:11.5px var(--mono);font-variant-numeric:tabular-nums;color:var(--n6);}"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "composer-field",
+      "description": "Pinned question field behind a hairline, with the teal send button.",
+      "html": "<form class=\"ds-composer\"><div class=\"ds-field\"><textarea rows=\"1\" placeholder=\"Posez une question RH…\" aria-label=\"Question\"></textarea><button type=\"submit\" class=\"ds-send\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/></svg>Envoyer</button></div><p class=\"ds-hint\">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</p></form>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-composer{border-top:1px solid var(--n2);padding:12px 16px 16px;background:var(--n1);font-family:var(--sans);}.ds-field{display:flex;align-items:flex-end;gap:12px;padding:8px 8px 8px 16px;border:1px solid var(--n3);border-radius:10px;background:var(--n0);transition:border-color 150ms;}.ds-field:focus-within{border-color:var(--wall);}.ds-field textarea{flex:1;min-height:24px;max-height:168px;resize:none;border:0;background:transparent;padding:6px 0;font:400 14.5px/24px var(--sans);color:var(--n9);outline:none;}.ds-field textarea::placeholder{color:var(--n6);}.ds-send{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:6px;background:var(--wall);color:var(--wall-ink);font:500 13px/20px var(--sans);cursor:pointer;transition:background-color 150ms;}.ds-send:hover{background:var(--wall-raised);}.ds-send:focus-visible{outline:2px solid var(--wall);outline-offset:2px;}.ds-hint{margin:6px 0 0;padding:0 4px;font-size:12px;color:var(--n6);}"
+    },
+    {
+      "name": "Wall Rail",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "Teal navigation wall: wordmark, new question, dated conversations, persona and scope.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Conversations\"><div class=\"ds-mark\"><b>OSIRIS</b><span>by MedNumTrust</span></div><button class=\"ds-new-q\"><span>Nouvelle question</span><kbd>Ctrl K</kbd></button><h2>Aujourd’hui</h2><a class=\"ds-item\" aria-current=\"page\" href=\"#\">Télétravail et congés restants</a><a class=\"ds-item\" href=\"#\">Notes de frais pour un déplacement</a><div class=\"ds-persona\"><span class=\"ds-init\">LF</span><span><b>Lucas Fournier</b><small>Employé · Siège Paris</small></span></div></nav>",
+      "css": ":host{--wall:#123b41;--wall-raised:#1a4a51;--wall-line:#2d5a60;--wall-ink:#f1f6f6;--wall-ink-2:#c4d8d7;--wall-ink-3:#93b2b1;--proof:#1aa6c4;--proof-ink:#0b6f86;--proof-wash:#def2f7;--proof-tint:#f1f9fb;--brass:#a88a4e;--brass-ink:#6b5628;--brass-wash:#f6f1e6;--n0:#fff;--n1:#f3f5f4;--n2:#e5eae9;--n3:#cbd3d2;--n4:#aab6b7;--n5:#889597;--n6:#5f6d72;--n7:#45545a;--n8:#2e3b40;--n9:#172225;--n10:#0b1416;--sans:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;--serif:'Source Serif 4',ui-serif,Georgia,serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--ease:cubic-bezier(0.16,1,0.3,1);} .ds-rail{display:flex;flex-direction:column;width:248px;box-sizing:border-box;padding:20px 16px 16px;background:var(--wall);color:var(--wall-ink-2);font-family:var(--sans);}.ds-mark{display:flex;align-items:baseline;gap:8px;padding:0 6px 24px;}.ds-mark b{font-size:19px;line-height:1;letter-spacing:.16em;color:var(--wall-ink);}.ds-mark span{font-size:11px;color:var(--wall-ink-3);}.ds-new-q{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;border:1px solid var(--wall-line);border-radius:6px;background:transparent;color:var(--wall-ink);font:500 13px var(--sans);cursor:pointer;transition:background-color 150ms,border-color 150ms;}.ds-new-q:hover{border-color:var(--wall-ink-3);background:var(--wall-raised);}.ds-new-q:focus-visible,.ds-item:focus-visible{outline:2px solid var(--wall-ink);outline-offset:2px;}.ds-new-q kbd{font:11px var(--mono);color:var(--wall-ink-3);}.ds-rail h2{margin:24px 0 6px;padding:0 6px;font:600 11px/1rem var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--wall-ink-3);}.ds-item{display:block;padding:8px 10px;border-radius:6px;font-size:13px;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color 150ms;}.ds-item:hover{background:rgba(26,74,81,.6);color:var(--wall-ink);}.ds-item[aria-current=page]{background:var(--wall-raised);color:var(--wall-ink);font-weight:500;}.ds-persona{display:flex;align-items:center;gap:10px;margin-top:24px;padding:16px 6px 0;border-top:1px solid var(--wall-line);}.ds-init{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--wall-ink);color:var(--wall);font-weight:700;font-size:13px;}.ds-persona b{display:block;font-size:13px;color:var(--wall-ink);}.ds-persona small{display:block;font-size:12px;color:var(--wall-ink-3);}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Museum labels",
+    "overview": "**Creative North Star: \"Museum labels\"**\n\nA gallery wall and its labels. A deep teal wall carries the navigation; the work happens on cool gallery white; every answer hangs a white wall cartel from a hairline leader that says what the answer rests on, where exactly it comes from, which version is in force, and when knowledge learned from a correction was used. The answer is the exhibit; the label is the proof. This replaces the category default of a grey chat column with tiny source chips.\n\nThe world is drawn, not lit. Depth comes from 1px hairlines on white paper, never from drop shadows. Color is scarce and semantic: cyan means proof and only proof, brass means something was learned from a person's correction, and everything else is ink over one fixed neutral ramp tinted from the wall. Type does the curatorial work: a clean grotesque for the interface, Source Serif 4 italic for the titles of documents and the passages they contribute, JetBrains Mono for locators, SQL and scores.\n\nMotion is restrained to one authored gesture: when a source opens, its cited span is drawn in like a highlighter across the passage, and the rest of the conversation steps back slightly so the evidence leads.",
+    "keyCharacteristics": [
+      "Deep teal wall rail, gallery-white work area, pure-white labels and panels.",
+      "One label form per answer state, hung from its answer by a hairline leader.",
+      "Cartel entries: serif italic document title plus locator, then section and version state.",
+      "Cyan reserved for proof; brass reserved for learned knowledge.",
+      "Hairlines only; no drop shadows.",
+      "French first, English one toggle away; French typographic spaces honoured."
+    ],
+    "rules": [
+      {
+        "name": "The Proof Is Cyan Rule",
+        "body": "Cyan and its proof tints appear only on citation markers, the selected source entry, the evidence header marker and the cited span. Text selection uses n-3 so selected text never reads as proof.",
+        "section": "colors"
+      },
+      {
+        "name": "The Brass Credit Rule",
+        "body": "Brass appears only on the learned-knowledge credit line; it is the visible trace that OSIRIS improved from a correction.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Ramp Rule",
+        "body": "Every neutral, including retrieval score bars, comes from the numbered n-0 to n-10 ramp; no ad hoc greys.",
+        "section": "colors"
+      },
+      {
+        "name": "The Source Speaks Serif Rule",
+        "body": "Serif italic belongs to documents: their titles and passages. Interface text never uses the serif.",
+        "section": "typography"
+      },
+      {
+        "name": "The French Spacing Rule",
+        "body": "In French copy, a narrow no-break space (U+202F) precedes \"?\" and a no-break space (U+00A0) precedes \":\". All copy lives in `copy.ts`, in French and English.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "No drop shadows anywhere; if a surface needs separating, draw a 1px line.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** hang every answer's label from a 1px n-3 hairline leader, 24px long, and keep one label form per state.",
+      "**Do** set document titles in Source Serif 4 italic with the locator beside them and the section and version on the next line.",
+      "**Do** use proof-ink (#0b6f86) for proof text and proof-wash (#def2f7) for marker and cited-span grounds.",
+      "**Do** draw retrieval scores on the neutral ramp only.",
+      "**Do** keep every string in `copy.ts`, with U+202F before \"?\" and U+00A0 before \":\" in French.",
+      "**Do** honour reduced motion: no cite draw, instant scroll."
+    ],
+    "donts": [
+      "**Don't** use cyan for anything that is not proof: not for links, focus, selection, brand or decoration.",
+      "**Don't** use brass for anything except knowledge learned from a correction.",
+      "**Don't** add drop shadows; the cited span's 2px inset underline is the only box-shadow.",
+      "**Don't** introduce greys outside n-0 to n-10.",
+      "**Don't** set interface text in the serif.",
+      "**Don't** add a second authored motion beside the cite draw."
+    ]
+  }
+}

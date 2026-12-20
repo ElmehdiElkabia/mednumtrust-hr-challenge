@@ -1,0 +1,18 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "GET /ready of the real apps/agents service once its dependencies are loaded.",
+  "schema": "internal/service-health.schema.json",
+  "valid": true,
+  "payload": {
+    "status": "ok",
+    "service": "osiris-agents",
+    "mode": "real",
+    "contract_version": "0",
+    "version": "0.1.0",
+    "checks": {
+      "database": "ok",
+      "llm": "ok",
+      "index": "ok"
+    }
+  }
+}

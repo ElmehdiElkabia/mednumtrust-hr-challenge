@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/official/chat-response.schema.json",
+  "title": "Official POST /chat response (OSIRIS emission profile)",
+  "description": "Fields from README §4. OSIRIS always emits every field (null when not applicable) and nothing else: internal telemetry and errors never appear here. An `error` key would make the evaluator score the item 0 (eval/evaluate.py, score_item). The HTTP status is always 200.",
+  "type": "object",
+  "required": [
+    "answer",
+    "refused",
+    "needs_clarification",
+    "sql",
+    "sql_result",
+    "sources",
+    "retrieved",
+    "rewritten_question",
+    "message_id"
+  ],
+  "properties": {
+    "answer": { "type": "string" },
+    "refused": { "type": "boolean" },
+    "needs_clarification": { "type": "boolean" },
+    "sql": {
+      "description": "The executed SQL when SQL was used, otherwise null.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "sql_result": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "../common.schema.json#/$defs/sqlResult" }
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": { "$ref": "../common.schema.json#/$defs/source" }
+    },
+    "retrieved": {
+      "description": "Ranked retrieval results before generation (top 10).",
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "../common.schema.json#/$defs/retrievedItem" }
+    },
+    "rewritten_question": { "type": ["string", "null"] },
+    "message_id": { "$ref": "../common.schema.json#/$defs/uuid" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "description": "OSIRIS policy: a refused answer never carries SQL or SQL rows.",
+      "if": { "properties": { "refused": { "const": true } }, "required": ["refused"] },
+      "then": { "properties": { "sql": { "type": "null" }, "sql_result": { "type": "null" } } }
+    },
+    {
+      "description": "sql_result is only present together with the SQL that produced it.",
+      "if": { "properties": { "sql": { "type": "null" } }, "required": ["sql"] },
+      "then": { "properties": { "sql_result": { "type": "null" } } }
+    }
+  ]
+}

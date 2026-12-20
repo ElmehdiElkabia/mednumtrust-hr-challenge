@@ -1,0 +1,230 @@
+/* The orbital source map: one thread at a time links a source to the answer. */
+
+.map {
+  --cycle: 15s;
+  --step: 3s;
+  --enter: 1.4s;
+}
+
+/* Pointer parallax: depth layers drift a few pixels. --px/--py are set from script. */
+.layer {
+  transition: transform 1200ms var(--ease-out-expo);
+}
+.far {
+  transform: translate(calc(var(--px, 0) * 4px), calc(var(--py, 0) * 4px));
+}
+.mid {
+  transform: translate(calc(var(--px, 0) * 9px), calc(var(--py, 0) * 9px));
+}
+.near {
+  transform: translate(calc(var(--px, 0) * 15px), calc(var(--py, 0) * 15px));
+}
+
+.ring {
+  fill: none;
+  stroke: var(--color-wall-line);
+  stroke-width: 1;
+  stroke-dasharray: 2 7;
+}
+
+.tick {
+  stroke: var(--color-wall-line);
+  stroke-width: 1;
+}
+
+/* Orbits draw in once on arrival (pathLength="1"). */
+.orbit {
+  fill: none;
+  stroke: var(--color-mint);
+  stroke-opacity: 0.45;
+  stroke-width: 1.25;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1600ms var(--ease-out-expo) forwards;
+  animation-delay: calc(var(--i, 0) * 160ms);
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.threadBase {
+  fill: none;
+  stroke: var(--color-wall-line);
+  stroke-width: 1;
+}
+
+.thread {
+  fill: none;
+  stroke: var(--node, var(--color-mint));
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: thread var(--cycle) var(--ease-out-expo) infinite;
+  animation-delay: calc(var(--enter) + var(--i) * var(--step));
+}
+
+@keyframes thread {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  12%,
+  17% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  20%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+.node {
+  fill: var(--color-wall);
+  stroke: var(--node, var(--color-mint));
+  stroke-width: 1.6;
+  opacity: 0;
+  animation:
+    appear 600ms var(--ease-out-expo) forwards,
+    lit var(--cycle) ease-in-out infinite;
+  animation-delay: calc(700ms + var(--i) * 90ms), calc(var(--enter) + var(--i) * var(--step));
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lit {
+  0%,
+  20%,
+  100% {
+    fill: var(--color-wall);
+  }
+  4%,
+  16% {
+    fill: var(--node, var(--color-mint));
+  }
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--color-wall-ink-3);
+  /* A halo in the wall colour keeps labels legible where they cross an orbit. */
+  paint-order: stroke;
+  stroke: var(--color-wall);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation:
+    appear 600ms var(--ease-out-expo) forwards,
+    label var(--cycle) ease-in-out infinite;
+  animation-delay: calc(800ms + var(--i) * 90ms), calc(var(--enter) + var(--i) * var(--step));
+}
+
+@keyframes label {
+  0%,
+  20%,
+  100% {
+    fill: var(--color-wall-ink-3);
+  }
+  4%,
+  16% {
+    fill: var(--color-wall-ink);
+  }
+}
+
+.eye {
+  fill: none;
+  stroke: var(--color-mint);
+  stroke-width: 2.5;
+}
+
+.pupil {
+  fill: var(--color-mint);
+}
+
+/* The answer acknowledges each arriving thread. */
+.pulse {
+  fill: none;
+  stroke: var(--color-mint);
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse var(--step) var(--ease-out-expo) infinite;
+  animation-delay: calc(var(--enter) + var(--step) * 0.6);
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+.star {
+  fill: var(--color-wall-ink);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.65;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Still version: everything drawn, one source linked, nothing moving. */
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    transition: none;
+    transform: none;
+  }
+  .orbit {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .node,
+  .label {
+    animation: none;
+    opacity: 1;
+  }
+  .thread,
+  .pulse,
+  .star {
+    animation: none;
+  }
+  .thread[data-lead] {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .node[data-lead] {
+    fill: var(--node, var(--color-mint));
+  }
+  .label[data-lead] {
+    fill: var(--color-wall-ink);
+  }
+}

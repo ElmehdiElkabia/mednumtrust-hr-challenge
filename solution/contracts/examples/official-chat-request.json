@@ -1,0 +1,12 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Official /chat request exactly as the jury harness builds it, including the extra _item_id field that must be ignored.",
+  "schema": "official/chat-request.schema.json",
+  "valid": true,
+  "payload": {
+    "session_id": "a1b2c3d4-EXAMPLE-001",
+    "user": { "employee_id": 9001, "role": "employee" },
+    "message": "Combien de jours de télétravail puis-je faire par semaine ?",
+    "_item_id": "EXAMPLE-001"
+  }
+}

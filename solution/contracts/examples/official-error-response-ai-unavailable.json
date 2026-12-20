@@ -1,0 +1,14 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "HTTP 503 from POST /chat when the AI service cannot be reached. Never disguised as an answer, refusal or abstention.",
+  "schema": "official/error-response.schema.json",
+  "valid": true,
+  "payload": {
+    "error": {
+      "code": "ai_unavailable",
+      "message": "The assistant is temporarily unavailable. Please retry.",
+      "request_id": "00000000-0000-4000-8000-0000000000b1",
+      "retryable": true
+    }
+  }
+}

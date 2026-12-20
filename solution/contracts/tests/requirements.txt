@@ -1,0 +1,2 @@
+# Contract tests only (verified with jsonschema 4.10.3; newer 4.x versions use `referencing`, also supported).
+jsonschema>=4.10,<5

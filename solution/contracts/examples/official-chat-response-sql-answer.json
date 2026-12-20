@@ -1,0 +1,17 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Successful NL2SQL answer: SQL plus its rows; values restated in the answer text.",
+  "schema": "official/chat-response.schema.json",
+  "valid": true,
+  "payload": {
+    "answer": "Exemple synthétique : l'entreprise compte 123 salariés actifs.",
+    "refused": false,
+    "needs_clarification": false,
+    "sql": "SELECT COUNT(*) AS headcount FROM employees WHERE termination_date IS NULL",
+    "sql_result": { "columns": ["headcount"], "rows": [[123]] },
+    "sources": [],
+    "retrieved": [],
+    "rewritten_question": "Combien de salariés actifs compte l'entreprise au 2026-12-01 ?",
+    "message_id": "00000000-0000-4000-8000-000000000001"
+  }
+}

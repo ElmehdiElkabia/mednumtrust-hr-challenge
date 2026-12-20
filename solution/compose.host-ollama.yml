@@ -1,0 +1,34 @@
+# =============================================================================
+# DEVELOPMENT ONLY — real AI engine with the Ollama that already runs on this
+# computer, instead of the ollama container. On a Mac it uses the GPU, which
+# Docker cannot do. Never used by the jury.
+#
+#   ollama pull qwen2.5:3b && ollama pull qwen3-embedding:0.6b
+#   docker compose -f docker-compose.yml -f compose.host-ollama.yml up -d --build
+#
+# Docker Desktop forwards host.docker.internal to 127.0.0.1 on the host. On
+# Linux, Ollama must also listen on the Docker bridge (OLLAMA_HOST).
+# =============================================================================
+x-host-ollama: &host-ollama
+  OLLAMA_BASE_URL: ${OSIRIS_HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+
+services:
+  # Never two model servers: the container and its download job stay off.
+  ollama: { profiles: [container-ollama] }
+  models: { profiles: [container-ollama] }
+
+  agents-init:
+    depends_on: !override
+      init:
+        condition: service_completed_successfully
+    environment: *host-ollama
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  agents:
+    environment: *host-ollama
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+networks:
+  # An internal network has no route to the host.
+  ai_egress:
+    internal: false

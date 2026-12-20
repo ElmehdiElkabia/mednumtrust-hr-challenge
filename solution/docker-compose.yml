@@ -1,0 +1,260 @@
+# =============================================================================
+# OSIRIS — MNT-RH Assistant (Team OSIRIS)
+#
+#   cd solution
+#   cp .env.example .env        # optional: development defaults are built in
+#   docker compose up
+#
+# Services:
+#   db    PostgreSQL 16 + pgvector (persistent volume, never published on host)
+#   init  one-shot, idempotent initialization (roles, migrations, HRIS import,
+#         protected views, verification); exits 0 when the database is ready
+#   web   Next.js UI + official API (POST /chat, POST /feedback) on port 8000,
+#         the ONLY published port
+#   ollama, models, agents-init, agents
+#         the real AI engine (internal port 8001, never published); see below
+#
+# First start downloads the two models (about 2.5 GB) and indexes the documents.
+# Development with the synthetic stub instead (never used by the jury):
+#   docker compose -f docker-compose.yml -f compose.stub.yml up -d --build
+# Local tools (Adminer, Ollama on the host), loopback only:
+#   docker compose -f docker-compose.yml -f compose.dev-tools.yml up -d
+#
+# Do NOT add a docker-compose.override.yml: Compose loads it automatically,
+# including on the jury machine. Use explicit `-f compose.*.yml` files instead.
+# =============================================================================
+name: osiris
+
+x-database-env: &database-env
+  POSTGRES_DB: ${POSTGRES_DB:-mednumtrust}
+  POSTGRES_SUPERUSER: ${POSTGRES_SUPERUSER:-osiris_bootstrap}
+  POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-dev-only-change-me-bootstrap}
+
+# HR agent settings (config.Settings). Not read from solution/.env inside the
+# container: OLLAMA_BASE_URL there may point to a model server on the host.
+x-agent-env: &agent-env
+  APP_NAME: OSIRIS_HR_AGENT
+  APP_ENV: ${APP_ENV:-development}
+  DEBUG: "false"
+  OLLAMA_BASE_URL: ${OSIRIS_OLLAMA_URL:-http://ollama:11434}
+  LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+  LLM_TEMPERATURE: "0.1"
+  LLM_CONTEXT_LENGTH: "3072"
+  LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
+  OBSIDIAN_VAULT_PATH: ./hr_brain
+  # The image is read-only: learned terms stay in PostgreSQL (memory.terms).
+  OBSIDIAN_ENABLED: "false"
+  REFERENCE_DATE: "2026-12-01"
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:-mednumtrust}
+  DB_USER: chatbot_ro
+  DB_PASSWORD: ${OSIRIS_AGENT_DB_PASSWORD:-dev-only-change-me-agent}
+  DB_MEMORY_PASSWORD: ${OSIRIS_AGENT_MEMORY_DB_PASSWORD:-dev-only-change-me-agent-memory}
+
+services:
+  db:
+    # pgvector 0.8.1 on PostgreSQL 16, pinned by multi-arch index digest (amd64 + arm64).
+    image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mednumtrust}
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-osiris_bootstrap}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-dev-only-change-me-bootstrap}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    # No `ports:` on purpose: PostgreSQL is reachable only inside the Docker network.
+    healthcheck:
+      # TCP check: the image's temporary init server listens on a socket only,
+      # so this turns healthy only when the real server accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+  init:
+    image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["bash", "/osiris/database/initialization/init.sh"]
+    environment:
+      <<: *database-env
+      PGHOST: db
+      PGPORT: "5432"
+      OSIRIS_ENVIRONMENT: ${OSIRIS_ENVIRONMENT:-development}
+      OSIRIS_WEB_DB_PASSWORD: ${OSIRIS_WEB_DB_PASSWORD:-dev-only-change-me-web}
+      OSIRIS_AI_DB_PASSWORD: ${OSIRIS_AI_DB_PASSWORD:-dev-only-change-me-ai}
+      OSIRIS_READER_DB_PASSWORD: ${OSIRIS_READER_DB_PASSWORD:-dev-only-change-me-reader}
+      OSIRIS_INGESTION_DB_PASSWORD: ${OSIRIS_INGESTION_DB_PASSWORD:-dev-only-change-me-ingestion}
+    volumes:
+      - ./database:/osiris/database:ro
+      # Original challenge dataset, referenced in place (never copied).
+      - ../data/hris:/osiris/data/hris:ro
+    networks: [backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: osiris-web:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    environment:
+      OSIRIS_ENVIRONMENT: ${OSIRIS_ENVIRONMENT:-development}
+      OSIRIS_JURY_MODE: ${OSIRIS_JURY_MODE:-true}
+      # Browser demo login (/api/auth/*): off unless explicitly enabled.
+      OSIRIS_DEMO_MODE: ${OSIRIS_DEMO_MODE:-false}
+      OSIRIS_SESSION_COOKIE_SECURE: ${OSIRIS_SESSION_COOKIE_SECURE:-true}
+      OSIRIS_LOG_LEVEL: ${OSIRIS_LOG_LEVEL:-info}
+      # Runtime role osiris_web only (never the bootstrap superuser).
+      OSIRIS_DB_HOST: db
+      OSIRIS_DB_PORT: "5432"
+      OSIRIS_DB_NAME: ${POSTGRES_DB:-mednumtrust}
+      OSIRIS_DB_USER: osiris_web
+      OSIRIS_DB_PASSWORD: ${OSIRIS_WEB_DB_PASSWORD:-dev-only-change-me-web}
+      OSIRIS_AI_SERVICE_URL: ${OSIRIS_AI_SERVICE_URL:-http://agents:8001}
+      OSIRIS_AI_MODE: ${OSIRIS_AI_MODE:-real}
+      OSIRIS_INTERNAL_API_TOKEN: ${OSIRIS_INTERNAL_API_TOKEN:-dev-only-change-me-internal-token}
+      OSIRIS_AI_CHAT_TIMEOUT_MS: ${OSIRIS_AI_CHAT_TIMEOUT_MS:-50000}
+      OSIRIS_AI_FEEDBACK_TIMEOUT_MS: ${OSIRIS_AI_FEEDBACK_TIMEOUT_MS:-20000}
+      OSIRIS_AI_HEALTH_TIMEOUT_MS: ${OSIRIS_AI_HEALTH_TIMEOUT_MS:-2000}
+      OSIRIS_WORK_EMAIL_DOMAINS: ${OSIRIS_WORK_EMAIL_DOMAINS:-mednumtrust.com}
+      OSIRIS_ALLOWED_LINK_HOSTS: ${OSIRIS_ALLOWED_LINK_HOSTS:-}
+    ports:
+      # Official API for the jury: http://<host>:8000/chat
+      - "${OSIRIS_WEB_PORT:-8000}:8000"
+    networks: [backend, edge]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  # --- Real AI engine (Developer 2's HR agent, FastAPI) -------------------------
+  # web calls it at http://agents:8001 with X-Internal-Token. Nothing here is
+  # published: the AI engine is reachable only from web, inside Docker. Web
+  # liveness stays independent of AI availability (/api/ready reports it).
+  #
+  #   ollama       local model server (CPU), models kept in the "ollama" volume
+  #   models       one-shot: downloads the two models on first start
+  #   agents-init  one-shot: the agent's roles, views, conversation tables and
+  #                document index in the shared database, then document ingestion
+  #   agents       internal_api.py on port 8001
+  ollama:
+    image: ollama/ollama:0.34.4@sha256:8262851b2846b87c649eddf3e76beb270c52f4d1bc94559f47efde16b0841551
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+    # ai_egress: reachable by the agent. model_download: the only route to the
+    # internet, used by Ollama itself to fetch the models.
+    networks: [ai_egress, model_download]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  models:
+    image: ollama/ollama:0.34.4@sha256:8262851b2846b87c649eddf3e76beb270c52f4d1bc94559f47efde16b0841551
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    # Only what is missing: the stack must restart without internet once the models are in the volume.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - for model in "$$LLM_MODEL" "$$EMBEDDING_MODEL"; do ollama show "$$model" >/dev/null 2>&1 || ollama pull "$$model"; done
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+    networks: [ai_egress]
+
+  agents-init:
+    build:
+      context: .
+      dockerfile: apps/agents/Dockerfile
+    image: osiris-agents:local
+    restart: "no"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      models:
+        condition: service_completed_successfully
+    # Idempotent: the agent's own SQL (database/agent), never the HR tables (init
+    # owns them), then the SharePoint export (unchanged documents are skipped).
+    command: ["sh", "-c", "python scripts/setup_database.py --from-environment && python scripts/ingest_documents.py"]
+    environment:
+      <<: *agent-env
+      DB_ADMIN_USER: ${POSTGRES_SUPERUSER:-osiris_bootstrap}
+      DB_ADMIN_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-dev-only-change-me-bootstrap}
+      DB_WRITER_USER: knowledge_writer
+      DB_WRITER_PASSWORD: ${OSIRIS_AGENT_WRITER_DB_PASSWORD:-dev-only-change-me-agent-writer}
+    volumes:
+      # Original challenge data, read in place (HRIS reference counts, SharePoint export).
+      - ../data:/osiris/data:ro
+    networks: [backend, ai_egress]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  agents:
+    image: osiris-agents:local
+    restart: unless-stopped
+    depends_on:
+      agents-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *agent-env
+      OSIRIS_INTERNAL_API_TOKEN: ${OSIRIS_INTERNAL_API_TOKEN:-dev-only-change-me-internal-token}
+    volumes:
+      - ../data/nl2sql_seed:/osiris/data/nl2sql_seed:ro
+    # No `ports:` — internal only.
+    networks: [backend, ai_egress]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+networks:
+  backend:
+    # No route to the internet or the host: db, init, agents-stub need neither.
+    internal: true
+  # agents <-> ollama. No outbound access unless a hosted provider needs it.
+  ai_egress:
+    driver: bridge
+    internal: ${OSIRIS_AI_NETWORK_INTERNAL:-true}
+  # Ollama's route to the internet to download the models. Only ollama joins it.
+  model_download:
+    driver: bridge
+  edge:
+    # Only web joins this network, so its port can be published.
+    driver: bridge
+
+volumes:
+  pgdata:
+  ollama:

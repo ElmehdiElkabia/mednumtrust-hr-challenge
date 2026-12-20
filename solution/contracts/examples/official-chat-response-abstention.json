@@ -1,0 +1,19 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Abstention: the sources do not contain the answer.",
+  "schema": "official/chat-response.schema.json",
+  "valid": true,
+  "payload": {
+    "answer": "Je ne trouve aucune information sur ce sujet dans les documents RH disponibles.",
+    "refused": false,
+    "needs_clarification": false,
+    "sql": null,
+    "sql_result": null,
+    "sources": [],
+    "retrieved": [
+      { "source_id": "Intranet/faq-rh.html", "chunk_id": "example-chunk-0007", "score": 0.21 }
+    ],
+    "rewritten_question": "Quelle est la politique de congé sabbatique ?",
+    "message_id": "00000000-0000-4000-8000-000000000006"
+  }
+}

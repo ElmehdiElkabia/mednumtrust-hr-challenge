@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The assistant uses the neutral scale directly for evidence and score bars. */
+@theme static {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  --font-serif: Georgia, ui-serif, serif;
+
+  --color-n-0: #ffffff;
+  --color-n-1: #f5f7fa;
+  --color-n-2: #eef2f6;
+  --color-n-3: #e1e7ed;
+  --color-n-4: #b6c3cf;
+  --color-n-5: #8191a3;
+  --color-n-6: #596c80;
+  --color-n-7: #41566d;
+  --color-n-8: #263c54;
+  --color-n-9: #14243a;
+  --color-n-10: #091729;
+
+  /* Navigation retains its own contrast in both modes. */
+  --color-wall: #0e1d31;
+  --color-wall-raised: #173f48;
+  --color-wall-line: #2a3b50;
+  --color-wall-ink: #ffffff;
+  --color-wall-ink-2: #d1dce9;
+  --color-wall-ink-3: #9fb1c6;
+  --color-mint: #76e3d2;
+  --color-primary: #00756e;
+  --color-primary-hover: #005f59;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #e1f5f1;
+  --color-accent-foreground: #00655e;
+  --color-info: #225ba8;
+  --color-info-wash: #e6efff;
+  --color-violet: #6442a0;
+  --color-violet-wash: #f0ebfc;
+
+  /* Proof (cyan): citations, the selected source, the cited span. Reserved. */
+  --color-proof: #087e97;
+  --color-proof-ink: #0b6f86;
+  --color-proof-wash: #def2f7;
+  --color-proof-tint: #f1f9fb;
+
+  /* Brass: a credit line for knowledge learned from a user's correction. */
+  --color-brass: #a88a4e;
+  --color-brass-ink: #6b5628;
+  --color-brass-wash: #f6f1e6;
+
+  /* States, used only where they carry meaning. */
+  --color-alert: #a8322a;
+  --color-alert-wash: #fbeeec;
+  --color-caution: #8a5a00;
+  --color-caution-wash: #fbf3e3;
+
+  /* shadcn/ui semantic names */
+  --color-background: var(--color-n-1);
+  --color-foreground: var(--color-n-9);
+  --color-card: var(--color-n-0);
+  --color-card-foreground: var(--color-n-9);
+  --color-popover: var(--color-n-0);
+  --color-popover-foreground: var(--color-n-9);
+  --color-secondary: var(--color-n-2);
+  --color-secondary-foreground: var(--color-n-9);
+  --color-muted: var(--color-n-2);
+  --color-muted-foreground: var(--color-n-6);
+  --color-destructive-foreground: #ffffff;
+  --color-destructive: var(--color-alert);
+  --color-border: var(--color-n-3);
+  --color-input: var(--color-n-5);
+  --color-ring: var(--color-primary);
+
+  --color-sidebar: var(--color-wall);
+  --color-sidebar-foreground: var(--color-wall-ink-2);
+  --color-sidebar-accent: var(--color-wall-raised);
+  --color-sidebar-accent-foreground: var(--color-mint);
+  --color-sidebar-border: var(--color-wall-line);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --shadow-panel: 0 1px 2px rgb(14 29 49 / 4%);
+  --shadow-floating: 0 8px 28px rgb(5 19 36 / 16%);
+
+  /* Type scale (base 14px): label 11 · meta 12 · ui 13 · body 14 · answer 15.5 · title 17 */
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-answer: 0.96875rem;
+  --text-answer--line-height: 1.62;
+  --text-title: 1.0625rem;
+  --text-title--line-height: 1.35;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  color-scheme: dark;
+  --color-n-0: #14243a;
+  --color-n-1: #091422;
+  --color-n-2: #1e3249;
+  --color-n-3: #2c425b;
+  --color-n-4: #506780;
+  --color-n-5: #788fa7;
+  --color-n-6: #adbed1;
+  --color-n-7: #c6d4e3;
+  --color-n-8: #dce7f2;
+  --color-n-9: #f1f6fb;
+  --color-n-10: #ffffff;
+  --color-primary: #67d9ca;
+  --color-primary-hover: #89e6d9;
+  --color-primary-foreground: #092e30;
+  --color-accent: #153e45;
+  --color-accent-foreground: #89e6d9;
+  --color-info: #a8caff;
+  --color-info-wash: #1e395c;
+  --color-violet: #d6c2ff;
+  --color-violet-wash: #342d54;
+  --color-alert: #ffb2af;
+  --color-alert-wash: #482836;
+  --color-destructive-foreground: #39121a;
+  --color-caution: #fcd490;
+  --color-caution-wash: #423323;
+  --color-proof: #55cee3;
+  --color-proof-ink: #80dded;
+  --color-proof-wash: #143e51;
+  --color-proof-tint: #112f43;
+  --color-brass: #deb675;
+  --color-brass-ink: #f5d293;
+  --color-brass-wash: #393025;
+}
+
+/* Base layer, so component utilities (focus, outline) can still override it. */
+@layer base {
+  :root {
+    color-scheme: light;
+    accent-color: var(--color-primary);
+    caret-color: var(--color-primary);
+    scrollbar-color: var(--color-n-3) transparent;
+  }
+
+  button:enabled, [role="menuitem"]:not([data-disabled]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--color-n-3);
+    color: var(--color-n-10);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Data and measurements always line up. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The cited span is drawn in when its source opens: the one authored motion. */
+@keyframes osiris-cite-draw {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.cited-span {
+  background-image: linear-gradient(var(--color-proof-wash), var(--color-proof-wash));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  box-shadow: inset 0 -2px 0 var(--color-proof);
+  color: var(--color-n-10);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: osiris-cite-draw 700ms var(--ease-out-expo) 120ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cited-span {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

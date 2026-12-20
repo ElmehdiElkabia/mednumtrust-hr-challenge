@@ -1,0 +1,21 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "apps/web -> apps/agents for the follow-up turn, with history and stored preferences.",
+  "schema": "internal/agents-chat-request.schema.json",
+  "valid": true,
+  "payload": {
+    "contract_version": "0",
+    "request_id": "00000000-0000-4000-8000-0000000000a1",
+    "message_id": "00000000-0000-4000-8000-000000000007",
+    "channel": "official_api",
+    "session_id": "a1b2c3d4-EXAMPLE-MEM",
+    "user": { "employee_id": 9001, "role": "employee" },
+    "message": "Et le plafond mensuel ?",
+    "history": [
+      { "role": "user", "content": "Quelle est l'indemnité de télétravail par jour ?", "message_id": null, "rewritten_question": null, "route": null, "sql": null, "refused": null },
+      { "role": "assistant", "content": "Exemple synthétique : 0,00 € par jour [1].", "message_id": "00000000-0000-4000-8000-000000000002", "rewritten_question": "Quel est le montant journalier de l'indemnité de télétravail ?", "route": "documents", "sql": null, "refused": false }
+    ],
+    "preferences": { "answer_language": null },
+    "reference_date": "2026-12-01"
+  }
+}

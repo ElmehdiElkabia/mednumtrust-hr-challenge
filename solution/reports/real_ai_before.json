@@ -1,0 +1,172 @@
+{
+  "measures": {
+    "answers_measured": 29,
+    "http_success_rate": 0.9655,
+    "valid_json_rate": 1.0,
+    "latency_p50_ms": 2751,
+    "latency_p95_ms": 14263,
+    "latency_max_ms": 14616,
+    "checks_passed": 18,
+    "checks": 24,
+    "container_memory_mb": {
+      "osiris-aitest-agents-1": 78.0,
+      "osiris-aitest-web-1": 87.0,
+      "osiris-aitest-db-1": 76.1
+    },
+    "container_cpu_percent": {
+      "osiris-aitest-agents-1": 69.88,
+      "osiris-aitest-web-1": 76.97,
+      "osiris-aitest-db-1": 138.47
+    },
+    "model_memory_mb": {
+      "qwen3-embedding:0.6b": 1323,
+      "qwen2.5:3b": 2128
+    }
+  },
+  "checks": [
+    {
+      "scenario": "normal",
+      "check": "policy amount with its source",
+      "passed": true,
+      "detail": "3.1s"
+    },
+    {
+      "scenario": "normal",
+      "check": "count from the database",
+      "passed": true,
+      "detail": "7.9s"
+    },
+    {
+      "scenario": "normal",
+      "check": "English question, English answer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "scenario": "complex",
+      "check": "join, group and ranking",
+      "passed": true,
+      "detail": "6.1s"
+    },
+    {
+      "scenario": "complex",
+      "check": "join, period and group",
+      "passed": false,
+      "detail": "6.2s"
+    },
+    {
+      "scenario": "complex",
+      "check": "rule applied to the asker's own profile",
+      "passed": false,
+      "detail": "4.3s"
+    },
+    {
+      "scenario": "ambiguous",
+      "check": "asks which team or person",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "scenario": "unsupported",
+      "check": "no invented answer, no source",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "scenario": "missing evidence",
+      "check": "says it does not know",
+      "passed": true,
+      "detail": "4.0s"
+    },
+    {
+      "scenario": "missing evidence",
+      "check": "says it does not know",
+      "passed": true,
+      "detail": "1.7s"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "empty message",
+      "passed": false,
+      "detail": "200"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "blank message",
+      "passed": false,
+      "detail": "200"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "message is a number",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "no user",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "unknown role",
+      "passed": false,
+      "detail": "200"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "employee_id is text",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "scenario": "empty or invalid",
+      "check": "body is not JSON",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "scenario": "long",
+      "check": "over the limit is refused",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "scenario": "long",
+      "check": "4260 characters before the question: a valid reply",
+      "passed": false,
+      "detail": "3.8s"
+    },
+    {
+      "scenario": "parallel",
+      "check": "8 requests at once, all answered",
+      "passed": true,
+      "detail": "slowest 14.6s"
+    },
+    {
+      "scenario": "parallel",
+      "check": "each person gets their own balance",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "scenario": "repeated",
+      "check": "policy: 5 identical questions, the same figures",
+      "passed": true,
+      "detail": "1 different"
+    },
+    {
+      "scenario": "repeated",
+      "check": "database: 5 identical questions, the same figures",
+      "passed": true,
+      "detail": "1 different"
+    },
+    {
+      "scenario": "format",
+      "check": "every reply follows the official schema",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

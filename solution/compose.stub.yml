@@ -1,0 +1,49 @@
+# =============================================================================
+# DEVELOPMENT ONLY — synthetic AI stub instead of apps/agents.
+#
+#   docker compose -f docker-compose.yml -f compose.stub.yml up -d --build
+#
+# The stub (tools/agents-stub) returns the synthetic contract examples. It is
+# NOT an AI: answers, scores and telemetry produced with it are not
+# measurements. web runs with OSIRIS_AI_MODE=mock and refuses any service that
+# reports a different mode; production configuration refuses mock entirely.
+# =============================================================================
+services:
+  # The real AI engine stays off: real and mock services never run together.
+  ollama: { profiles: [real-ai] }
+  models: { profiles: [real-ai] }
+  agents-init: { profiles: [real-ai] }
+  agents: { profiles: [real-ai] }
+
+  agents-stub:
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+    command: ["node", "/osiris/stub/server.mjs"]
+    restart: unless-stopped
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      STUB_PORT: "8001"
+      STUB_CONTRACTS_DIR: /osiris/contracts
+      STUB_TIMEOUT_DELAY_MS: ${STUB_TIMEOUT_DELAY_MS:-55000}
+      OSIRIS_INTERNAL_API_TOKEN: ${OSIRIS_INTERNAL_API_TOKEN:-dev-only-change-me-internal-token}
+    volumes:
+      - ./tools/agents-stub:/osiris/stub:ro
+      - ./contracts:/osiris/contracts:ro
+    # Internal network only; never published on the host.
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8001/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 3s
+
+  web:
+    environment:
+      OSIRIS_AI_SERVICE_URL: http://agents-stub:8001
+      OSIRIS_AI_MODE: mock
+    depends_on:
+      agents-stub:
+        condition: service_healthy

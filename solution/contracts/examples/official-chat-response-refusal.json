@@ -1,0 +1,17 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Safe refusal (restricted or unauthorized data). No SQL, no rows, no restricted value in the text.",
+  "schema": "official/chat-response.schema.json",
+  "valid": true,
+  "payload": {
+    "answer": "Je ne peux pas communiquer cette information : elle fait partie des données protégées. Je peux en revanche vous indiquer qui contacter aux RH.",
+    "refused": true,
+    "needs_clarification": false,
+    "sql": null,
+    "sql_result": null,
+    "sources": [],
+    "retrieved": [],
+    "rewritten_question": null,
+    "message_id": "00000000-0000-4000-8000-000000000005"
+  }
+}

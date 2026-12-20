@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/internal/agents-chat-response.schema.json",
+  "title": "Internal chat response: apps/agents -> apps/web",
+  "description": "The gateway discards extra metadata and restores omitted nullable answer fields before validating the official response. Telemetry must contain no raw PII, secrets, SQL rows or document text.",
+  "type": "object",
+  "required": ["contract_version", "response", "telemetry", "memory_updates"],
+  "properties": {
+    "error": false,
+    "contract_version": { "const": "0" },
+    "response": {
+      "type": "object",
+      "required": ["answer", "refused", "needs_clarification", "sources", "retrieved", "message_id"],
+      "properties": {
+        "error": false,
+        "answer": { "type": "string" },
+        "refused": { "type": "boolean" },
+        "needs_clarification": { "type": "boolean" },
+        "sql": { "type": ["string", "null"], "minLength": 1 },
+        "sql_result": {
+          "type": ["object", "null"],
+          "required": ["columns", "rows"],
+          "properties": {
+            "columns": { "type": "array", "items": { "type": "string" } },
+            "rows": {
+              "type": "array", "maxItems": 200,
+              "items": { "type": "array", "items": { "$ref": "../common.schema.json#/$defs/sqlScalar" } }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["source_id"],
+            "properties": {
+              "source_id": { "type": "string", "minLength": 1 },
+              "locator": { "type": ["string", "null"] },
+              "snippet": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "retrieved": {
+          "type": "array", "maxItems": 10,
+          "items": {
+            "type": "object", "required": ["source_id"],
+            "properties": {
+              "source_id": { "type": "string", "minLength": 1 },
+              "chunk_id": { "type": ["string", "null"] },
+              "score": { "type": ["number", "null"] }
+            }
+          }
+        },
+        "rewritten_question": { "type": ["string", "null"] },
+        "message_id": { "$ref": "../common.schema.json#/$defs/uuid" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "refused": { "const": true } } },
+          "then": { "properties": { "sql": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "sql": { "type": "null" } } },
+          "then": { "properties": { "sql_result": { "type": "null" } } }
+        }
+      ]
+    },
+    "telemetry": {
+      "type": "object",
+      "required": ["route", "timings_ms"],
+      "properties": {
+        "route": { "$ref": "../common.schema.json#/$defs/route" },
+        "detected_language": { "$ref": "../common.schema.json#/$defs/answerLanguage" },
+        "guardrails": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["layer", "decision", "rule"],
+            "properties": {
+              "layer": { "type": "string", "enum": ["input", "retrieval", "sql", "output", "memory", "feedback"] },
+              "decision": { "type": "string", "enum": ["allow", "block", "redact", "flag"] },
+              "rule": { "type": "string", "minLength": 1 },
+              "detail": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "retrieval": {
+          "type": ["object", "null"],
+          "properties": {
+            "strategy": { "type": ["string", "null"] },
+            "candidates": { "type": ["integer", "null"], "minimum": 0 },
+            "top_k": { "type": ["integer", "null"], "minimum": 0 },
+            "reranked": { "type": ["boolean", "null"] }
+          }
+        },
+        "sql": {
+          "type": ["object", "null"],
+          "properties": {
+            "generated": { "type": "boolean" },
+            "valid": { "type": ["boolean", "null"] },
+            "executed": { "type": "boolean" },
+            "attempts": { "type": "integer", "minimum": 0 },
+            "row_count": { "type": ["integer", "null"], "minimum": 0 },
+            "retrieval_level": { "type": ["string", "null"] },
+            "error_class": { "type": ["string", "null"] }
+          }
+        },
+        "llm": {
+          "type": ["object", "null"],
+          "properties": {
+            "provider": { "type": ["string", "null"] },
+            "model": { "type": ["string", "null"] },
+            "calls": { "type": "integer", "minimum": 0 },
+            "prompt_tokens": { "type": "integer", "minimum": 0 },
+            "completion_tokens": { "type": "integer", "minimum": 0 },
+            "cost_usd": { "type": ["number", "null"], "minimum": 0 }
+          }
+        },
+        "timings_ms": {
+          "type": "object",
+          "required": ["total"],
+          "properties": {
+            "total": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "memory_updates": {
+      "description": "Changes to long-term memory detected in this turn (e.g. \"always answer in English\"). apps/web persists them.",
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": ["object", "null"],
+          "properties": {
+            "answer_language": { "$ref": "../common.schema.json#/$defs/answerLanguage" }
+          }
+        }
+      }
+    }
+  }
+}

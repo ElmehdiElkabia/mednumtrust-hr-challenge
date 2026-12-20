@@ -1,0 +1,15 @@
+{
+  "label": "DEVELOPMENT EXAMPLE - synthetic values, not real HR data or real answers",
+  "description": "Internal error from apps/agents (e.g. model provider down). apps/web turns this into a safe HTTP 200 chat response for official callers.",
+  "schema": "internal/error.schema.json",
+  "valid": true,
+  "payload": {
+    "contract_version": "0",
+    "error": {
+      "code": "upstream_unavailable",
+      "message": "Model provider did not respond within the time budget.",
+      "retryable": true,
+      "request_id": "00000000-0000-4000-8000-0000000000a1"
+    }
+  }
+}

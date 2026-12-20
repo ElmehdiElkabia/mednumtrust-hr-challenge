@@ -1,0 +1,14 @@
+# TEST ONLY — overlay used by scripts/test-env.sh: loopback-only host ports, so
+# the checks on the host reach web and db without touching ports 8000 and 5432.
+services:
+  db:
+    ports: ["127.0.0.1:${OSIRIS_TEST_DB_PORT:-55432}:5432"]
+    networks: [backend, testhost]
+  web:
+    ports: !override ["127.0.0.1:${OSIRIS_TEST_WEB_PORT:-8100}:8000"]
+    environment:
+      OSIRIS_DEMO_MODE: "true"
+
+networks:
+  testhost:
+    driver: bridge

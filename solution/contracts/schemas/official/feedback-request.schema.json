@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.osiris.local/v0/official/feedback-request.schema.json",
+  "title": "Official POST /feedback request",
+  "description": "Mandatory jury contract (README §4). Kept permissive: the harness builds it as {session_id, user, message_id, **feedback} where message_id comes from the previous /chat response and can be null if that call failed. Unknown properties are accepted and ignored.",
+  "type": "object",
+  "required": ["session_id", "user"],
+  "properties": {
+    "session_id": { "type": "string", "minLength": 1 },
+    "user": { "$ref": "../common.schema.json#/$defs/officialUser" },
+    "message_id": { "type": ["string", "null"] },
+    "rating": {
+      "description": "README example uses -1 (negative). Sign carries the meaning: < 0 negative, > 0 positive, 0 neutral.",
+      "type": ["number", "null"]
+    },
+    "correction": { "type": ["string", "null"] }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,16 @@
+# Build context is solution/: send only what the agent image needs.
+*
+!requirements.txt
+!*.py
+!database/__init__.py
+!database/connection.py
+!database/agent/**
+!tools/*.py
+!nl2sql/**
+!ingestion/**
+!scripts/setup_database.py
+!scripts/ingest_documents.py
+!scripts/check_environment.py
+**/__pycache__
+**/.env
+**/.env.*

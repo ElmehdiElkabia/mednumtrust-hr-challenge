@@ -1,0 +1,23 @@
+# =============================================================================
+# DEVELOPMENT ONLY — local tools, published on 127.0.0.1 only. Never used by the jury.
+#
+#   docker compose -f docker-compose.yml -f compose.dev-tools.yml up -d
+#
+#   Adminer   http://127.0.0.1:8080  (server: db; sign in with a database role)
+#   Ollama    http://127.0.0.1:11434 (so the agent can also run on the host from .venv)
+# =============================================================================
+services:
+  adminer:
+    image: adminer:latest
+    depends_on: [db]
+    ports: ["127.0.0.1:8080:8080"]
+    # backend reaches db; devtools carries the published port (backend is internal).
+    networks: [backend, devtools]
+
+  ollama:
+    ports: ["127.0.0.1:11434:11434"]
+    networks: [ai_egress, model_download, devtools]
+
+networks:
+  devtools:
+    driver: bridge

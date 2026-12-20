@@ -19,11 +19,6 @@ services:
     image: ollama/ollama:latest
     ports: ["11434:11434"]
     volumes: ["ollama:/root/.ollama"]
-    # NVIDIA GPU (optional): uncomment
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
 
   adminer:
     image: adminer:latest
