@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: solutionRoot,
   turbopack: { root: solutionRoot },
   poweredByHeader: false,
+  devIndicators: false, // The idle badge covers the sidebar profile on small screens.
   reactStrictMode: true,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

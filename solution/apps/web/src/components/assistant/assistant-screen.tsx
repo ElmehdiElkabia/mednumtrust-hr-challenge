@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/workspace/use-language";
 import { AppRail } from "./app-rail";
 import { Composer } from "./composer";
 import { COPY } from "./copy";
@@ -10,7 +12,7 @@ import { EvidencePanel } from "./evidence-panel";
 import { provenanceEntries } from "./provenance";
 import { TitleBar } from "./title-bar";
 import { Turn } from "./turn";
-import type { AssistantData, AssistantTurn, ConversationSummary, Lang, Selection } from "./types";
+import type { AssistantData, AssistantTurn, ConversationSummary, Selection } from "./types";
 import { useMediaQuery } from "./use-media-query";
 
 const NEW = "new";
@@ -24,18 +26,18 @@ function useShortcutLabel(): string {
   );
 }
 
-export function AssistantScreen({ data }: { data: AssistantData }) {
-  const [lang, setLang] = useState<Lang>("fr");
+export function AssistantScreen({ data, initialDraft = "" }: { data: AssistantData; initialDraft?: string }) {
+  const lang = useLanguage();
   const t = COPY[lang];
   const [conversations, setConversations] = useState<ConversationSummary[]>(data.conversations);
-  const [activeId, setActiveId] = useState(data.activeConversationId);
+  const [activeId, setActiveId] = useState(initialDraft ? NEW : data.activeConversationId);
   const [turnsByConversation, setTurnsByConversation] = useState(data.turnsByConversation);
   // The first answer's second source is open on arrival, as in the direction's first viewport.
-  const [selection, setSelection] = useState<Selection | null>({ turnId: "t-1", entryKey: "doc-1" });
+  const [selection, setSelection] = useState<Selection | null>(initialDraft ? null : { turnId: "t-1", entryKey: "doc-1" });
   // True once the person opens a source themselves: the rest of the thread steps back.
   const [focused, setFocused] = useState(false);
   const [seenLearned, setSeenLearned] = useState<Record<string, boolean>>({});
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft);
   const [railOpen, setRailOpen] = useState(false);
   const [composerEl, setComposerEl] = useState<HTMLTextAreaElement | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -50,8 +52,8 @@ export function AssistantScreen({ data }: { data: AssistantData }) {
   const roleLabel = t.roles[data.persona.role];
 
   useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
+    if (initialDraft || location.hash === "#question") composerEl?.focus();
+  }, [composerEl, initialDraft]);
 
   const startNewQuestion = useCallback(() => {
     setActiveId(NEW);
@@ -125,11 +127,10 @@ export function AssistantScreen({ data }: { data: AssistantData }) {
   );
 
   return (
-    <div className="grid h-dvh grid-cols-1 overflow-hidden lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_452px]">
-      <div className="hidden min-h-0 lg:block">{rail}</div>
+    <div className={cn("grid h-full grid-cols-1 overflow-hidden", selectedEntry && "xl:grid-cols-[minmax(0,1fr)_min(35vw,452px)]")}>
 
-      <main className="flex min-h-0 min-w-0 flex-col xl:border-r xl:border-n-3">
-        <TitleBar t={t} title={title} lang={lang} onLang={setLang} onOpenNavigation={() => setRailOpen(true)} />
+      <section className="flex min-h-0 min-w-0 flex-col xl:border-r xl:border-n-3">
+        <TitleBar t={t} title={title} onOpenNavigation={() => setRailOpen(true)} />
         <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
           <div className="mx-auto w-full max-w-[720px] px-4 pt-7 sm:px-10">
             {turns === undefined ? (
@@ -156,14 +157,14 @@ export function AssistantScreen({ data }: { data: AssistantData }) {
           </div>
         </div>
         <Composer t={t} value={draft} onChange={setDraft} onSubmit={submit} onElement={setComposerEl} />
-      </main>
+      </section>
 
-      {isWide ? (
+      {isWide && selectedEntry ? (
         <aside aria-label={t.evidence} className="hidden min-h-0 xl:block">
           <EvidencePanel t={t} lang={lang} turn={selectedTurn} entry={selectedEntry} documents={data.documents} chunkLabels={data.chunkLabels} />
         </aside>
       ) : (
-        <Sheet open={focused && selectedEntry !== null} onOpenChange={(open) => !open && setFocused(false)}>
+        <Sheet open={!isWide && focused && selectedEntry !== null} onOpenChange={(open) => !open && setFocused(false)}>
           <SheetContent side="right" closeLabel={t.close} aria-describedby={undefined}>
             <EvidencePanel t={t} lang={lang} turn={selectedTurn} entry={selectedEntry} documents={data.documents} chunkLabels={data.chunkLabels} inSheet />
           </SheetContent>
@@ -171,7 +172,7 @@ export function AssistantScreen({ data }: { data: AssistantData }) {
       )}
 
       <Sheet open={railOpen} onOpenChange={setRailOpen}>
-        <SheetContent side="left" closeLabel={t.close} aria-describedby={undefined} className="lg:hidden">
+        <SheetContent side="left" closeLabel={t.close} aria-describedby={undefined}>
           <SheetTitle className="sr-only">{t.conversations}</SheetTitle>
           <SheetDescription className="sr-only">{t.scope[data.persona.role]}</SheetDescription>
           {rail}

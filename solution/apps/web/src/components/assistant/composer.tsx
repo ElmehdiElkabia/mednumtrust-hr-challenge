@@ -18,7 +18,7 @@ const MAX_HEIGHT = 168;
 
 export function Composer({ t, value, onChange, onSubmit, onElement }: ComposerProps) {
   const hintId = useId();
-  const fieldId = useId();
+  const fieldId = "question";
 
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const setRef = useCallback(
@@ -33,8 +33,15 @@ export function Composer({ t, value, onChange, onSubmit, onElement }: ComposerPr
   useLayoutEffect(() => {
     const el = localRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+    const resize = () => {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+    };
+    resize();
+    // The available line width also changes when the sidebar collapses.
+    const observer = new ResizeObserver(resize);
+    if (el.parentElement) observer.observe(el.parentElement);
+    return () => observer.disconnect();
   }, [value]);
 
   const canSend = value.trim().length > 0;
@@ -51,7 +58,7 @@ export function Composer({ t, value, onChange, onSubmit, onElement }: ComposerPr
           else localRef.current?.focus();
         }}
       >
-        <div className="flex items-end gap-3 rounded-[10px] border border-n-3 bg-card py-2 pr-2 pl-4 transition-colors focus-within:border-wall">
+        <div className="flex items-end gap-3 rounded-[10px] border border-n-3 bg-card py-2 pr-2 pl-4 transition-colors focus-within:border-ring">
           <label htmlFor={fieldId} className="sr-only">
             {t.composerLabel}
           </label>

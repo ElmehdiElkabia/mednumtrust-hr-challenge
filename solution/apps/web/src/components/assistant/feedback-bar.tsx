@@ -52,7 +52,7 @@ export function FeedbackBar({ t }: { t: Copy }) {
             rows={3}
             autoFocus
             placeholder={t.correctionPlaceholder}
-            className="w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-ui text-n-9 placeholder:text-n-6 focus-visible:border-wall focus-visible:outline-none"
+            className="w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-ui text-n-9 placeholder:text-n-6 focus-visible:border-ring focus-visible:outline-none"
           />
           <div className="mt-2 flex gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={!text.trim()}>
