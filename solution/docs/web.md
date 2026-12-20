@@ -14,6 +14,10 @@ no RAG, no NL2SQL, no LLM calls.
 | `POST /feedback` | official jury endpoint | 200 (learned, rejected, ignored, skipped) or 202 (not_processed, pending) | 4xx/5xx + `official/error-response` |
 | `GET /api/health` | liveness: the process is up | 200 `{status:"ok"}` | — |
 | `GET /api/ready` | configuration, database schema, AI readiness and mode | 200 `{status:"ready", ai_mode}` | 503 `{status:"not_ready", checks}` |
+| `GET /api/auth/personas` | demo personas with their directory profile | 200 `{personas}` | 404 when demo mode is off |
+| `POST /api/auth/demo-login` | `{"persona": "employee" \| "manager" \| "hr_admin"}` → session cookie | 200 `{user, expires_at}` | 400, 403, 415, 404 |
+| `GET /api/auth/me` | current browser user | 200 `{user, expires_at}` | 401 |
+| `POST /api/auth/logout` | ends the session, clears the cookie | 204 | 403 cross-site |
 | `GET /` | minimal foundation page | 200 | — |
 
 `/chat` and `/feedback` are API routes only. `GET /chat` returns 405. The
@@ -179,6 +183,38 @@ permissions.
   no-referrer`, `Permissions-Policy`, no `X-Powered-By`. Responses are
   `Cache-Control: no-store`.
 
+## Demo authentication (browser, `/api/auth/*`)
+
+Enabled only with `OSIRIS_DEMO_MODE=true`; otherwise every `/api/auth/*`
+route answers 404 and existing sessions become inert. It is unrelated to the
+jury endpoints: `/chat` and `/feedback` never read the session cookie and keep
+their simulated SSO identity in the request body.
+
+- **Personas:** a server-side allowlist (`src/server/auth/personas.ts`) of the
+  development personas of `eval/eval_config.json`: employee 35, manager 25,
+  HR admin 13 (a unit test checks the file). The client sends only
+  `{"persona": "..."}`; any other field is a 400. Employee and role are
+  resolved on the server, then verified through `secure.set_identity()`:
+  unknown or terminated employees get 403.
+- **Profile:** read from `secure.employee_directory` (with job, department
+  and site names) as that persona's own identity. Only these fields are
+  returned: `persona`, `role`, `employee_id`, `first_name`, `last_name`,
+  `job_title`, `department`, `site`.
+- **Sessions:** a 32-byte random token in the `osiris_session` cookie
+  (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 8 hours, `Secure` unless
+  `OSIRIS_SESSION_COOKIE_SECURE=false`). Only its SHA-256 is stored, in
+  `app.web_sessions` (migration 0350). Every `/me` re-checks the session,
+  the allowlist and the HRIS.
+- **Logout and switching:** logout revokes the session and clears the cookie.
+  Any login attempt first revokes the caller's current session and always
+  issues a new token, so switching persona never keeps the old identity.
+- **CSRF:** the POSTs reject cross-site browser requests (`Sec-Fetch-Site`,
+  or `Origin` versus `Host`) with 403, and login requires
+  `Content-Type: application/json`.
+- Errors use the same body shape as the jury API (`error.code`, `message`,
+  `request_id`, `retryable`) with their own codes: `invalid_persona`,
+  `unauthenticated`, `forbidden_identity`, `cross_site_request`, ...
+
 ## Mock versus real AI
 
 - `OSIRIS_AI_MODE=real` (the default) expects `apps/agents`.
@@ -226,6 +262,8 @@ See `solution/.env.example`. Main variables:
 | `OSIRIS_AI_HEALTH_TIMEOUT_MS` | 2000 | Shared by health retries and any follow-up readiness probe |
 | `OSIRIS_AI_NETWORK_INTERNAL` | true | Compose only. Set false for hosted provider access from the future real AI service |
 | `OSIRIS_JURY_MODE` | `true` | `false` disables `/chat` and `/feedback` (404) |
+| `OSIRIS_DEMO_MODE` | `false` | `true` enables the browser demo login (`/api/auth/*`) |
+| `OSIRIS_SESSION_COOKIE_SECURE` | `true` | `Secure` attribute of the session cookie; `false` only for plain HTTP on a host other than localhost |
 | `OSIRIS_WORK_EMAIL_DOMAINS` | `mednumtrust.com` | work addresses are directory data, not personal data |
 | `OSIRIS_ALLOWED_LINK_HOSTS` | empty | link hosts allowed in answers |
 

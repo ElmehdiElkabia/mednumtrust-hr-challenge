@@ -186,19 +186,96 @@ describe("official API over HTTP (development stub)", () => {
     expect(validate.officialFeedbackResponse(result.json).ok).toBe(true);
   });
 
+  describe("browser demo authentication (OSIRIS_DEMO_MODE=true in the test stack)", () => {
+    const authPost = (p: string, body: unknown, headers: Record<string, string> = {}) =>
+      fetch(`${base}/api/auth/${p}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
+      });
+    const authGet = (p: string, cookie?: string) =>
+      fetch(`${base}/api/auth/${p}`, { headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(30_000) });
+    const cookieOf = (r: Response) => r.headers.get("set-cookie")!.split(";")[0]!;
+    const codeOf = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code;
+
+    it("lists the official development personas", async () => {
+      const r = await authGet("personas");
+      expect(r.status).toBe(200);
+      const list = ((await r.json()) as { personas: { persona: string; role: string; employee_id: number }[] }).personas;
+      expect(list.map((p) => [p.persona, p.role, p.employee_id])).toEqual([
+        ["employee", "employee", EMP], ["manager", "manager", MGR], ["hr_admin", "hr_admin", personas.hr_admin],
+      ]);
+    });
+
+    it("logs in with a secure session cookie, returns the current user and logs out", async () => {
+      const login = await authPost("demo-login", { persona: "manager" });
+      expect(login.status).toBe(200);
+      expect(login.headers.get("set-cookie")).toMatch(/^osiris_session=[A-Za-z0-9_-]{43}; Path=\/; Max-Age=28800; HttpOnly; SameSite=Lax; Secure$/);
+      const cookie = cookieOf(login);
+      const me = await authGet("me", cookie);
+      expect(me.status).toBe(200);
+      expect(((await me.json()) as { user: Record<string, unknown> }).user).toMatchObject({ persona: "manager", role: "manager", employee_id: MGR });
+      const out = await authPost("logout", {}, { cookie });
+      expect(out.status).toBe(204);
+      expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
+      expect((await authGet("me", cookie)).status).toBe(401);
+    });
+
+    it("ends the previous session when switching persona", async () => {
+      const employee = cookieOf(await authPost("demo-login", { persona: "employee" }));
+      const hr = await authPost("demo-login", { persona: "hr_admin" }, { cookie: employee });
+      expect((await authGet("me", employee)).status).toBe(401);
+      expect(((await (await authGet("me", cookieOf(hr))).json()) as { user: { role: string } }).user.role).toBe("hr_admin");
+    });
+
+    it("rejects unknown personas, client-supplied identities and cross-site requests", async () => {
+      const cases: [Promise<Response>, number, string][] = [
+        [authPost("demo-login", { persona: "ceo" }), 400, "invalid_persona"],
+        [authPost("demo-login", { persona: "employee", role: "hr_admin" }), 400, "invalid_request"],
+        [authPost("demo-login", { employee_id: personas.hr_admin, role: "hr_admin" }), 400, "invalid_request"],
+        [authPost("demo-login", { persona: "manager" }, { "sec-fetch-site": "cross-site" }), 403, "cross_site_request"],
+        [authGet("me"), 401, "unauthenticated"],
+      ];
+      for (const [pending, status, code] of cases) {
+        const r = await pending;
+        expect([r.status, await codeOf(r)]).toEqual([status, code]);
+      }
+    });
+
+    it("keeps the jury endpoints independent of the browser session", async () => {
+      const hr = cookieOf(await authPost("demo-login", { persona: "hr_admin" }));
+      // Without body.user the request is invalid: the cookie is never an identity.
+      const noUser = await post("/chat", { session_id: `e2e-${randomUUID()}`, message: "Bonjour" }, { cookie: hr });
+      expect([noUser.status, errorCode(noUser)]).toEqual([400, "invalid_request"]);
+      // The turn is stored for body.user (the employee), not for the HR admin session.
+      const s = `e2e-${randomUUID()}`;
+      expect((await post("/chat", { session_id: s, user: { employee_id: EMP, role: "employee" }, message: "Bonjour" }, { cookie: hr })).status).toBe(200);
+      expect((await ask("#stub:history", s)).json.answer).toBe("[STUB] history=2 lang=none");
+      expect((await ask("#stub:history", s, personas.hr_admin, "hr_admin")).json.answer).toMatch(/^\[STUB\] history=0 /);
+    });
+  });
+
   describe("container lifecycle", () => {
     beforeAll(() => {
       if (!composeArgs) throw new Error("OSIRIS_E2E_COMPOSE is required for lifecycle tests");
     });
 
-    it("keeps conversations after a web restart", async () => {
+    it("keeps conversations and browser sessions after a web restart", async () => {
       const s = `e2e-${randomUUID()}`;
       await ask("Avant redémarrage", s);
+      const login = await fetch(`${base}/api/auth/demo-login`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona: "employee" }),
+      });
+      const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
       compose("restart", "web");
       base = `http://${compose("port", "web", "8000").trim()}`;
       await waitForReady();
       const after = await ask("#stub:history", s);
       expect(after.json.answer).toBe("[STUB] history=2 lang=none");
+      // Sessions live in PostgreSQL, not in the web process.
+      const me = await fetch(`${base}/api/auth/me`, { headers: { cookie } });
+      expect([me.status, ((await me.json()) as { user: { employee_id: number } }).user.employee_id]).toEqual([200, EMP]);
     }, 90_000);
 
     it("remains live when PostgreSQL stops and recovers when it returns", async () => {

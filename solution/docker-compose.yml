@@ -87,6 +87,9 @@ services:
     environment:
       OSIRIS_ENVIRONMENT: ${OSIRIS_ENVIRONMENT:-development}
       OSIRIS_JURY_MODE: ${OSIRIS_JURY_MODE:-true}
+      # Browser demo login (/api/auth/*): off unless explicitly enabled.
+      OSIRIS_DEMO_MODE: ${OSIRIS_DEMO_MODE:-false}
+      OSIRIS_SESSION_COOKIE_SECURE: ${OSIRIS_SESSION_COOKIE_SECURE:-true}
       OSIRIS_LOG_LEVEL: ${OSIRIS_LOG_LEVEL:-info}
       # Runtime role osiris_web only (never the bootstrap superuser).
       OSIRIS_DB_HOST: db

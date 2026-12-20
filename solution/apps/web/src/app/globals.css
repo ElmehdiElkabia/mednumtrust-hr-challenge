@@ -1,9 +1,150 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+/*
+ * OSIRIS design tokens: "Museum labels".
+ * A gallery wall and its labels: a deep teal wall carries navigation, work
+ * happens on cool gallery white, provenance labels are white paper drawn with
+ * 1px hairlines (no shadows). Cyan means proof and nothing else; brass marks
+ * knowledge learned from a correction. Semantic names follow shadcn/ui so its
+ * components read these values directly.
+ */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* One fixed neutral ramp, tinted from the wall. It also draws retrieval scores. */
+  --color-n-0: #ffffff;
+  --color-n-1: #f3f5f4;
+  --color-n-2: #e5eae9;
+  --color-n-3: #cbd3d2;
+  --color-n-4: #aab6b7;
+  --color-n-5: #889597;
+  --color-n-6: #5f6d72;
+  --color-n-7: #45545a;
+  --color-n-8: #2e3b40;
+  --color-n-9: #172225;
+  --color-n-10: #0b1416;
+
+  /* The wall: navigation rail. Text on it is tinted from the wall, never grey. */
+  --color-wall: #123b41;
+  --color-wall-raised: #1a4a51;
+  --color-wall-line: #2d5a60;
+  --color-wall-ink: #f1f6f6;
+  --color-wall-ink-2: #c4d8d7;
+  --color-wall-ink-3: #93b2b1;
+
+  /* Proof (cyan): citations, the selected source, the cited span. Reserved. */
+  --color-proof: #1aa6c4;
+  --color-proof-ink: #0b6f86;
+  --color-proof-wash: #def2f7;
+  --color-proof-tint: #f1f9fb;
+
+  /* Brass: a credit line for knowledge learned from a user's correction. */
+  --color-brass: #a88a4e;
+  --color-brass-ink: #6b5628;
+  --color-brass-wash: #f6f1e6;
+
+  /* States, used only where they carry meaning. */
+  --color-alert: #a8322a;
+  --color-alert-wash: #fbeeec;
+  --color-caution: #8a5a00;
+  --color-caution-wash: #fbf3e3;
+
+  /* shadcn/ui semantic names */
+  --color-background: var(--color-n-1);
+  --color-foreground: var(--color-n-9);
+  --color-card: var(--color-n-0);
+  --color-card-foreground: var(--color-n-9);
+  --color-popover: var(--color-n-0);
+  --color-popover-foreground: var(--color-n-9);
+  --color-primary: var(--color-wall);
+  --color-primary-foreground: var(--color-wall-ink);
+  --color-secondary: var(--color-n-2);
+  --color-secondary-foreground: var(--color-n-9);
+  --color-muted: var(--color-n-2);
+  --color-muted-foreground: var(--color-n-6);
+  --color-accent: var(--color-n-2);
+  --color-accent-foreground: var(--color-n-9);
+  --color-destructive: var(--color-alert);
+  --color-border: var(--color-n-3);
+  --color-input: var(--color-n-3);
+  --color-ring: var(--color-wall);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Type scale (base 14px): label 11 · meta 12 · ui 13 · body 14 · answer 15.5 · title 17 */
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-answer: 0.96875rem;
+  --text-answer--line-height: 1.62;
+  --text-title: 1.0625rem;
+  --text-title--line-height: 1.35;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-:root {
-  color-scheme: light dark;
+/* Base layer, so component utilities (focus, outline) can still override it. */
+@layer base {
+  :root {
+    color-scheme: light;
+    accent-color: var(--color-wall);
+    caret-color: var(--color-wall);
+    scrollbar-color: var(--color-n-3) transparent;
+  }
+
+  ::selection {
+    background: var(--color-n-3);
+    color: var(--color-n-10);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-wall);
+    outline-offset: 2px;
+  }
+}
+
+/* Data and measurements always line up. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The cited span is drawn in when its source opens: the one authored motion. */
+@keyframes osiris-cite-draw {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.cited-span {
+  background-image: linear-gradient(var(--color-proof-wash), var(--color-proof-wash));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  box-shadow: inset 0 -2px 0 var(--color-proof);
+  color: var(--color-n-10);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: osiris-cite-draw 700ms var(--ease-out-expo) 120ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cited-span {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

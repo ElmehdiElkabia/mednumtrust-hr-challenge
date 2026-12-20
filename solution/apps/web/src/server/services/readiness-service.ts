@@ -6,7 +6,7 @@ import type { Database } from "@/server/db/client";
 import { errorKind, type Logger } from "@/server/monitoring/logger";
 
 /** Last migration this build of apps/web needs. */
-export const REQUIRED_MIGRATION = "0340";
+export const REQUIRED_MIGRATION = "0350";
 
 export type Readiness = {
   status: "ready" | "not_ready";

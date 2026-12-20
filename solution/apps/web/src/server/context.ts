@@ -2,7 +2,9 @@ import "server-only";
 import { ConfigError, getConfig, type ServerConfig } from "@/config/env";
 import { HttpAiService, type AiService } from "@/server/ai/client";
 import { createDatabase, type Database } from "@/server/db/client";
+import { createAuthHandlers, type AuthHandlers } from "@/server/http/auth-handlers";
 import { createLogger, type Logger } from "@/server/monitoring/logger";
+import { createAuthService } from "@/server/services/auth-service";
 import { createChatService } from "@/server/services/chat-service";
 import { createFeedbackService } from "@/server/services/feedback-service";
 
@@ -13,6 +15,8 @@ export type AppContext = {
   ai: AiService;
   chat: ReturnType<typeof createChatService>;
   feedback: ReturnType<typeof createFeedbackService>;
+  /** Browser demo authentication (/api/auth/*); never used by the jury endpoints. */
+  authHandlers: AuthHandlers;
 };
 
 // One context per server process (survives Next.js dev hot reloads).
@@ -39,8 +43,14 @@ export function getAppContext(): AppContext {
     ai,
     chat: createChatService({ db, ai, logger, chatTimeoutMs: config.ai.chatTimeoutMs, outputPolicy: config.outputPolicy }),
     feedback: createFeedbackService({ db, ai, logger, outputPolicy: config.outputPolicy }),
+    authHandlers: createAuthHandlers({
+      demoMode: config.demo.enabled,
+      cookieSecure: config.demo.cookieSecure,
+      auth: createAuthService({ db, logger }),
+      logger,
+    }),
   };
-  logger.info("app.started", { environment: config.environment, ai_mode: config.ai.mode, jury_mode: config.juryMode });
+  logger.info("app.started", { environment: config.environment, ai_mode: config.ai.mode, jury_mode: config.juryMode, demo_mode: config.demo.enabled });
   globalForContext.__osirisContext = context;
   return context;
 }

@@ -19,10 +19,13 @@ import type {
 } from "@/types/contracts.generated";
 import { AiServiceError, HttpAiService, type AiService, type Timed } from "@/server/ai/client";
 import { validate, type ValidatedChatResponse } from "@/server/contracts/validators";
-import { createDatabase, isDatabaseUnavailable, type Database } from "@/server/db/client";
+import { createDatabase, isDatabaseUnavailable, pgCode, type Database } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { AppError, errorBody } from "@/server/http/errors";
 import { POLICY_REFUSAL } from "@/server/security/output-policy";
+import { hashSessionToken, SESSION_TTL_SECONDS } from "@/server/auth/session-cookie";
+import { createAuthHandlers } from "@/server/http/auth-handlers";
+import { AuthError, createAuthService } from "@/server/services/auth-service";
 import { createChatService } from "@/server/services/chat-service";
 import { createFeedbackService } from "@/server/services/feedback-service";
 import { checkReadiness } from "@/server/services/readiness-service";
@@ -555,6 +558,144 @@ describe("gateway services against PostgreSQL", () => {
     });
   });
 
+  describe("demo authentication", () => {
+    let auth: ReturnType<typeof createAuthService>;
+    beforeAll(() => {
+      auth = createAuthService({ db, logger });
+    });
+
+    async function authFailure(p: Promise<unknown>): Promise<string> {
+      try {
+        await p;
+      } catch (err) {
+        if (err instanceof AuthError) return err.code;
+        throw err;
+      }
+      throw new Error("expected an AuthError");
+    }
+    async function sessionRow(token: string) {
+      const [row] = await db.select().from(schema.webSessions).where(eq(schema.webSessions.tokenHash, hashSessionToken(token)));
+      return row;
+    }
+    async function directoryName(employeeId: number, role: string) {
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT secure.set_identity(${employeeId}, ${role})`);
+        const r = await tx.execute(sql`SELECT first_name, last_name FROM secure.employee_directory WHERE employee_id = ${employeeId}`);
+        return r.rows[0];
+      });
+    }
+
+    it("lists the three personas with their real directory profile only", async () => {
+      const personas = await auth.listPersonas();
+      expect(personas.map((p) => [p.persona, p.role, p.employee_id])).toEqual([["employee", "employee", EMP], ["manager", "manager", MGR], ["hr_admin", "hr_admin", HR]]);
+      for (const p of personas) {
+        expect(await directoryName(p.employee_id, p.role)).toEqual({ first_name: p.first_name, last_name: p.last_name });
+        expect(Object.keys(p).sort()).toEqual(["department", "employee_id", "first_name", "job_title", "last_name", "persona", "role", "site"]);
+        expect([p.job_title, p.department, p.site].every((v) => typeof v === "string" && v.length > 0)).toBe(true);
+      }
+    });
+
+    it("logs in, stores only the token hash, and resolves the current user", async () => {
+      const { token, user, expiresAt } = await auth.login("manager", null);
+      expect(user).toMatchObject({ persona: "manager", role: "manager", employee_id: MGR });
+      const row = await sessionRow(token);
+      expect(row).toMatchObject({ employeeId: MGR, userRole: "manager", persona: "manager", revokedAt: null });
+      expect(row!.tokenHash.toString("utf8")).not.toContain(token);
+      expect((row!.expiresAt.getTime() - row!.createdAt.getTime()) / 1000).toBe(SESSION_TTL_SECONDS);
+      expect(await auth.currentUser(token)).toEqual({ user, expiresAt });
+    });
+
+    it("revokes the session on logout", async () => {
+      const { token } = await auth.login("employee", null);
+      await auth.logout(token);
+      expect(await authFailure(auth.currentUser(token))).toBe("unauthenticated");
+      expect((await sessionRow(token))!.revokedAt).not.toBeNull();
+    });
+
+    it("never keeps the previous identity when switching persona, even if the new login fails", async () => {
+      const first = await auth.login("employee", null);
+      const second = await auth.login("hr_admin", first.token);
+      expect(second.token).not.toBe(first.token);
+      expect(await authFailure(auth.currentUser(first.token))).toBe("unauthenticated");
+      expect((await auth.currentUser(second.token)).user).toMatchObject({ role: "hr_admin", employee_id: HR });
+      expect(await authFailure(auth.login("ceo", second.token))).toBe("invalid_persona");
+      expect(await authFailure(auth.currentUser(second.token))).toBe("unauthenticated");
+    });
+
+    it("rejects unknown and terminated employees", async () => {
+      const strict = createAuthService({
+        db, logger,
+        personas: [{ id: "employee", employeeId: INACTIVE, role: "employee" }, { id: "manager", employeeId: UNKNOWN, role: "manager" }],
+      });
+      expect(await authFailure(strict.login("employee", null))).toBe("forbidden_identity");
+      expect(await authFailure(strict.login("manager", null))).toBe("forbidden_identity");
+      expect(await strict.listPersonas()).toEqual([]);
+    });
+
+    it("ends expired sessions and sessions that no longer match the allowlist", async () => {
+      const expired = await auth.login("employee", null);
+      await db.update(schema.webSessions)
+        .set({ createdAt: sql`now() - interval '9 hours'`, expiresAt: sql`now() - interval '1 hour'` })
+        .where(eq(schema.webSessions.tokenHash, hashSessionToken(expired.token)));
+      expect(await authFailure(auth.currentUser(expired.token))).toBe("unauthenticated");
+      const stale = await auth.login("employee", null);
+      const changed = createAuthService({ db, logger, personas: [{ id: "employee", employeeId: MGR, role: "employee" }] });
+      expect(await authFailure(changed.currentUser(stale.token))).toBe("unauthenticated");
+      expect((await sessionRow(stale.token))!.revokedAt).not.toBeNull();
+    });
+
+    it("gives each persona session exactly its official HRIS scope", async () => {
+      /** Reads one column of `target` with the identity stored in the session (as a later browser API would). */
+      async function canRead(token: string, column: "hire_date" | "birth_date", target: number): Promise<boolean> {
+        const session = (await sessionRow(token))!;
+        try {
+          await db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT secure.set_identity(${session.employeeId}, ${session.userRole})`);
+            await tx.execute(sql`SELECT ${sql.identifier(column)} FROM secure.employees WHERE employee_id = ${target}`);
+          });
+          return true;
+        } catch (err) {
+          if (pgCode(err) === "42501") return false; // OSIRIS_RESTRICTED
+          throw err;
+        }
+      }
+      const [{ manager_id }] = (await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT secure.set_identity(${EMP}, 'employee')`);
+        return (await tx.execute(sql`SELECT manager_id FROM secure.employee_directory WHERE employee_id = ${EMP}`)).rows;
+      })) as [{ manager_id: number }];
+      expect(manager_id).toBe(MGR); // the employee persona reports to the manager persona
+
+      const employee = (await auth.login("employee", null)).token;
+      const manager = (await auth.login("manager", null)).token;
+      const hr = (await auth.login("hr_admin", null)).token;
+      const matrix = [
+        [employee, "hire_date", EMP, true], [employee, "birth_date", EMP, true],
+        [employee, "hire_date", MGR, false], [employee, "hire_date", HR, false],
+        [manager, "hire_date", EMP, true], [manager, "birth_date", EMP, false],
+        [manager, "hire_date", HR, false], [manager, "birth_date", MGR, true],
+        [hr, "hire_date", EMP, true], [hr, "birth_date", EMP, true], [hr, "hire_date", MGR, true],
+      ] as const;
+      for (const [token, column, target, allowed] of matrix) {
+        expect([column, target, await canRead(token, column, target)]).toEqual([column, target, allowed]);
+      }
+    });
+
+    it("serves the cookie flow over the route handlers, and nothing when demo mode is off", async () => {
+      const on = createAuthHandlers({ demoMode: true, cookieSecure: true, auth, logger });
+      const off = createAuthHandlers({ demoMode: false, cookieSecure: true, auth, logger });
+      const res = await on.login(new Request("http://localhost/api/auth/demo-login", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona: "employee" }),
+      }));
+      expect(res.status).toBe(200);
+      const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+      const me = () => new Request("http://localhost/api/auth/me", { headers: { cookie } });
+      expect(((await (await on.me(me())).json()) as { user: { employee_id: number } }).user.employee_id).toBe(EMP);
+      expect((await off.me(me())).status).toBe(404);
+      expect((await on.logout(new Request("http://localhost/api/auth/logout", { method: "POST", headers: { cookie } }))).status).toBe(204);
+      expect((await on.me(me())).status).toBe(401);
+    });
+  });
+
   describe("database query timeouts", () => {
     // A short client-side timeout stands in for a frozen server (see the e2e pause test).
     let slow: ReturnType<typeof createDatabase>;
@@ -725,7 +866,7 @@ describe("gateway services against PostgreSQL", () => {
 
   describe("schema and wiring", () => {
     it("Drizzle tables match the SQL migrations (no schema drift)", async () => {
-      const tables: PgTable[] = [schema.userPreferences, schema.conversations, schema.messages, schema.feedback, schema.interactions];
+      const tables: PgTable[] = [schema.userPreferences, schema.conversations, schema.messages, schema.feedback, schema.webSessions, schema.interactions];
       for (const table of tables) {
         const { name, schema: schemaName } = getTableConfig(table);
         const res = await db.execute<{ column_name: string }>(

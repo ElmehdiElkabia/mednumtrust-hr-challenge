@@ -173,7 +173,37 @@ if grep -Eq "FR76 ?[0-9]{4}|sk-[A-Za-z0-9]{6}|$WEB_PW" <<<"$logs"; then fail "re
 bindings="$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(P ps -q agents-stub)")"
 [[ "$bindings" == "{}" || "$bindings" == "null" ]] && pass "AI stub port not published on the host" || fail "AI stub port published: $bindings"
 
-# --- 8. Real-mode guarantees: never a silent fallback to the stub ----------------------
+# --- 8. Demo login off: browser authentication disappears, jury API unaffected ---------
+step "Demo mode off: browser authentication disabled, jury endpoints unaffected"
+url_web="http://$(P port web 8000)"
+cookie="$(curl -s -D - -o /dev/null -H 'content-type: application/json' -d '{"persona":"hr_admin"}' "$url_web/api/auth/demo-login" \
+  | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(osiris_session=[A-Za-z0-9_-]\{43\}\);.*/\1/p')"
+if [[ -n "$cookie" ]]; then pass "demo on: login issued a session cookie"; else fail "demo on: no session cookie"; fi
+if [[ -n "$cookie" ]] && P logs --no-color web 2>&1 | grep -qF "${cookie#osiris_session=}"; then fail "session token found in web logs"; else pass "session token not in web logs"; fi
+printf 'services:\n  web:\n    environment:\n      OSIRIS_DEMO_MODE: "false"\n' >"$WORK/demo-off.yml"
+if out="$(P -f "$WORK/demo-off.yml" up -d --no-deps web 2>&1)"; then
+  for _ in $(seq 1 60); do
+    [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(P ps -q web)" 2>/dev/null)" == "healthy" ]] && break; sleep 2
+  done
+  url_web="http://$(P port web 8000)"
+  code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+  personas="$(code "$url_web/api/auth/personas")"
+  login="$(code -H 'content-type: application/json' -d '{"persona":"employee"}' "$url_web/api/auth/demo-login")"
+  me="$(code -H "cookie: $cookie" "$url_web/api/auth/me")"
+  logout="$(code -X POST -H "cookie: $cookie" "$url_web/api/auth/logout")"
+  if [[ "$personas/$login/$me/$logout" == "404/404/404/404" ]]; then pass "demo off: every /api/auth/* route answers 404, an existing session is inert"
+  else fail "demo off: personas=$personas login=$login me=$me logout=$logout"; fi
+  chat="$(code -H 'content-type: application/json' -H "cookie: $cookie" \
+    -d '{"session_id":"demo-off-check","user":{"employee_id":35,"role":"employee"},"message":"Bonjour"}' "$url_web/chat")"
+  feedback="$(code -H 'content-type: application/json' -H "cookie: $cookie" \
+    -d '{"session_id":"demo-off-check","user":{"employee_id":35,"role":"employee"},"message_id":null,"rating":1}' "$url_web/feedback")"
+  if [[ "$chat/$feedback" == "200/200" ]]; then pass "demo off: POST /chat and POST /feedback still answer from body.user"
+  else fail "demo off: chat=$chat feedback=$feedback"; fi
+else
+  fail "demo off: recreate web" "$out"
+fi
+
+# --- 9. Real-mode guarantees: never a silent fallback to the stub ----------------------
 step "Real mode: no fallback to the development stub"
 real_mode_check() { # label, ai_url, expected_ready_check, expected_chat_code
   local label="$1" url="$2" want_ready="$3" want_code="$4" overlay="$WORK/real-$1.yml" st=""

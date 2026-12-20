@@ -10,6 +10,7 @@ services:
     environment:
       OSIRIS_AI_CHAT_TIMEOUT_MS: "3000"
       OSIRIS_AI_FEEDBACK_TIMEOUT_MS: "3000"
+      OSIRIS_DEMO_MODE: "true"
   agents-stub:
     environment:
       STUB_TIMEOUT_DELAY_MS: "6000"

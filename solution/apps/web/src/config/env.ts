@@ -16,6 +16,10 @@ const EnvSchema = z
     // Official jury endpoints (POST /chat, POST /feedback) trust the simulated
     // SSO identity in the request body. Disable them outside the evaluation setup.
     OSIRIS_JURY_MODE: flag("true"),
+    // Demo persona login for the browser UI (/api/auth/*). Off unless set to true.
+    OSIRIS_DEMO_MODE: flag("false"),
+    // Secure attribute of the session cookie (browsers accept it on http://localhost).
+    OSIRIS_SESSION_COOKIE_SECURE: flag("true"),
     OSIRIS_LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
     OSIRIS_DB_HOST: z.string().min(1).default("db"),
@@ -61,6 +65,7 @@ const EnvSchema = z
 export type ServerConfig = {
   environment: "development" | "test" | "production";
   juryMode: boolean;
+  demo: { enabled: boolean; cookieSecure: boolean };
   logLevel: "debug" | "info" | "warn" | "error";
   db: { host: string; port: number; database: string; user: string; password: string; poolMax: number };
   ai: {
@@ -100,6 +105,7 @@ export function parseConfig(source: Record<string, string | undefined>): ServerC
   return {
     environment: e.OSIRIS_ENVIRONMENT,
     juryMode: e.OSIRIS_JURY_MODE,
+    demo: { enabled: e.OSIRIS_DEMO_MODE, cookieSecure: e.OSIRIS_SESSION_COOKIE_SECURE },
     logLevel: e.OSIRIS_LOG_LEVEL,
     db: {
       host: e.OSIRIS_DB_HOST,

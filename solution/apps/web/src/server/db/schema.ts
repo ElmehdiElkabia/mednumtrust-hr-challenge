@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
  * Drizzle mapping of the tables created by the versioned SQL migrations
@@ -13,6 +13,7 @@ export const app = pgSchema("app");
 export const monitoring = pgSchema("monitoring");
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const userPreferences = app.table("user_preferences", {
   employeeId: integer("employee_id").primaryKey(),
@@ -81,6 +82,17 @@ export const feedback = app.table("feedback", {
   processedAt: ts("processed_at"),
 });
 
+/** Browser sessions: only the SHA-256 of the cookie token is stored (migration 0350). */
+export const webSessions = app.table("web_sessions", {
+  tokenHash: bytea("token_hash").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  userRole: text("user_role").$type<BusinessRoleName>().notNull(),
+  persona: text("persona").$type<DemoPersonaId>().notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  revokedAt: ts("revoked_at"),
+});
+
 export const interactions = monitoring.table("interactions", {
   interactionId: uuid("interaction_id").primaryKey().default(sql`gen_random_uuid()`),
   requestId: uuid("request_id").notNull(),
@@ -120,6 +132,7 @@ export const interactions = monitoring.table("interactions", {
 
 export type Channel = "official_api" | "web";
 export type BusinessRoleName = "employee" | "manager" | "hr_admin";
+export type DemoPersonaId = "employee" | "manager" | "hr_admin";
 export type RouteName = "sql" | "documents" | "hybrid" | "clarification" | "refusal" | "abstention" | "conversational";
 export type InteractionOutcome =
   | "answered"

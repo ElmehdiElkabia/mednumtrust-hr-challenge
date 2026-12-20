@@ -85,6 +85,8 @@ def main() -> int:
     need("OSIRIS_READER_DB_PASSWORD" not in wenv and "OSIRIS_AI_DB_PASSWORD" not in wenv,
          "web: keep reader and AI credentials out of the gateway")
     need(bool(wenv.get("OSIRIS_DB_PASSWORD")) and bool(wenv.get("OSIRIS_INTERNAL_API_TOKEN")), "web: credentials must resolve")
+    need(wenv.get("OSIRIS_DEMO_MODE") == "false", "web: demo login must be off unless explicitly enabled (OSIRIS_DEMO_MODE)")
+    need(wenv.get("OSIRIS_SESSION_COOKIE_SECURE") == "true", "web: session cookies must default to Secure")
     if stub:
         st = services.get("agents-stub", {})
         need(str(st.get("image", "")).startswith(PINNED_NODE_IMAGE), "agents-stub: node image pinned by digest")

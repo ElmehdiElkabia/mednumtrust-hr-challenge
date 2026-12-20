@@ -254,6 +254,7 @@ still enforces the 4,000-code-point input limit.
 | `app.conversations` | one row per (channel, session_id, employee_id) | the same `session_id` used by two employees gives two conversations; `next_seq` allocates message order under a row lock |
 | `app.messages` | questions and answers | unique (conversation, seq); status pending, completed or failed; user messages carry no answer fields; an assistant message is completed and replies to a question; stored text is redacted |
 | `app.feedback` | jury and future UI feedback | `dedupe_key` unique (sha256), `submission_count`, `processing_status` (pending, learned, rejected, ignored, skipped, failed); a `message_id` always comes with its conversation |
+| `app.web_sessions` | browser sessions of the demo login (migration 0350) | stores the SHA-256 of the cookie token, never the token; employee, role and persona come from the server allowlist; logout and switching set `revoked_at`; valid only while not revoked and before `expires_at` |
 | `monitoring.interactions` | one row per official request | outcome, HTTP status, `ai_mode` (real or mock), latencies, counts, sanitized guardrail, policy, retrieval, SQL and timing details; model metrics only from the real service |
 
 Privileges (in `policies/020_grants.sql`, re-applied by every init):
