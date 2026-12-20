@@ -24,5 +24,6 @@ Set `status: draft` until `reviewed_by` and `reviewed_on` are filled in.
 
 - This vault is separate from the personal `~/brain` vault.
 - Never store confidential employee information (salaries of named people, NIR, IBAN, addresses, phone numbers, personal e-mails, medical information) or secrets.
-- PostgreSQL will become the persistent source of truth in a later phase.
-- No synchronization exists yet.
+- PostgreSQL is the source of truth: the assistant reads the database, never these notes.
+- Definitions that HR sends through `POST /feedback` are copied to `40-validated-feedback/`, one note per word.
+- The copy goes one way. Editing a note here does not change the answers of the assistant.

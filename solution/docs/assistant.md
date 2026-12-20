@@ -138,6 +138,9 @@ with the same `session_id` sees nothing of the first one.
   assistant counts: "Are company policies always available in English?" changes nothing.
 - **Feedback**: `POST /feedback` accepts only a message of the same user and session. The correction is untrusted text.
   - A definition (`« X » est …`) sent by HR is learned and used in later questions: status `learned`.
+    It is also copied to a note in `hr_brain/40-validated-feedback/`, one file per word (`brain_notes.py`). A new definition
+    is added below the old one. The copy goes one way: the assistant reads PostgreSQL, so editing a note changes nothing.
+    If the vault is missing, the feedback is still saved. `OBSIDIAN_ENABLED=false` turns the copy off.
   - A definition sent by someone else waits for a human: `pending`. There is no screen to approve it yet.
   - Anything else is stored and never used: `rejected`. That includes text about access, roles, salaries or secrets.
 

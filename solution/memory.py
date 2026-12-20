@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 from auth import UserContext
+from brain_notes import save_definition
 from config import get_settings
 from database import DatabaseError
 from guardrails import fold, has_leak, refusal_reason
@@ -163,6 +164,8 @@ def save_feedback(user: UserContext, session_id: str, message_id: UUID, rating: 
             conn.execute("INSERT INTO memory.terms (term, definition, employee_id) VALUES (%s, %s, %s)"
                          " ON CONFLICT (term) DO UPDATE SET definition = excluded.definition,"
                          " employee_id = excluded.employee_id", (*learned, user.employee_id))
+    if status == "learned":
+        save_definition(*learned)  # after the commit: the note never says more than the database
     return status
 
 
