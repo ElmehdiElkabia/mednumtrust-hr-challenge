@@ -430,7 +430,7 @@ def _scan(reply: dict[str, Any], language: str) -> dict[str, Any]:
         return _refusal("private", language)
     reply["answer"] = plain_text(reply["answer"])
     for source in reply.get("sources", []):
-        source["snippet"] = plain_text(source["snippet"])
+        source.update({part: plain_text(source[part]) for part in ("locator", "snippet")})
     return reply
 
 
@@ -472,7 +472,7 @@ def answer_message(user: UserContext, session_id: str, message: str) -> dict[str
         "sql_result": reply.get("sql_result"),
         "sources": reply.get("sources", []),
         "retrieved": reply.get("retrieved", []),
-        "rewritten_question": questions[0],
+        "rewritten_question": plain_text(questions[0]),
         "message_id": str(message_id),
     }
     if reply["route"] in ("documents", "both") and not result["sources"]:

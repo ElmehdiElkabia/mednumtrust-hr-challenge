@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import agent  # noqa: E402
 import memory  # noqa: E402
 from auth import UserContext  # noqa: E402
 from database import DatabaseError, close_pool, transaction  # noqa: E402
@@ -117,6 +118,18 @@ for user, question in (
 check("output scan sees a protected value", has_leak({"rows": [["2 85 07 75 123 456 78"]]}) and has_leak("sk-abc123"))
 check("output scan accepts ordinary answers", not has_leak("Le plafond est de 56 € par mois, 18 600 EUR par an, 2026-12-01"))
 check("answers contain no HTML", plain_text("<script>alert(1)</script>ok ![x](http://a)") == "alert(1)ok")
+for name, text, expected in (
+    ("a tag on two lines", "ok <img src=x\nonerror=alert(1)>", "ok"),
+    ("a tag that is never closed", "ok <img src=x onerror=alert(1) ", "ok"),
+    ("a tag hidden in another one", "ok <<b>img src=x onerror=alert(1)>", "ok"),
+    ("a script link hidden in another one", "javajavascript:script:alert(1)", "alert(1)"),
+    ("a closing tag", "56 €</b> par mois", "56 € par mois"),
+):
+    check(f"removed from an answer: {name}", plain_text(text) == expected)
+check("a comparison is not a tag", plain_text("salaire < 50 et > 20") == "salaire < 50 et > 20")
+scanned = agent._scan({"answer": "ok", "sources": [{"source_id": "a", "locator": "p.1, <img src=x\nonerror=alert(1)>",
+                                                    "snippet": "texte <img src=x\nonerror=alert(1)>"}]}, "French")
+check("sources contain no HTML", "<" not in str(scanned["sources"]))
 
 # --- Memory ---
 session = f"check-{uuid.uuid4()}"

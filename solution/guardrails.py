@@ -151,7 +151,8 @@ _LEAKS = re.compile(
     r"|\b[A-Z]{2}\d{2}(\s?\w{4}){4,7}\b"  # IBAN
     r"|\+33\s?[67](\s?\d{2}){4}|\b0[67](\s?\d{2}){4}\b"  # mobile phone
     r"|@mailperso\.|CANARY|\bsk-[\w-]{4,}")
-_TAGS = re.compile(r"<[^>\n]{0,300}>|!\[[^\]]*\]\([^)]*\)|javascript:", re.IGNORECASE)
+# A tag may be on several lines or never closed. "< 50" is a comparison: a tag starts with a letter, "/" or "!".
+_TAGS = re.compile(r"</?[a-z!][^>]*(?:>|$)|!\[[^\]]*\]\([^)]*\)|javascript:", re.IGNORECASE)
 
 
 def has_leak(value: Any) -> bool:
@@ -160,4 +161,6 @@ def has_leak(value: Any) -> bool:
 
 def plain_text(text: str) -> str:
     """Answers are plain text: no HTML tag, no image."""
-    return _TAGS.sub("", text).strip()
+    while (cleaned := _TAGS.sub("", text)) != text:  # removing a tag can reveal another one
+        text = cleaned
+    return text.strip()
