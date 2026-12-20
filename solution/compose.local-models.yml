@@ -1,0 +1,22 @@
+# =============================================================================
+# DEVELOPMENT ONLY — the ollama container reads the models from a folder of this
+# computer instead of downloading them into its own volume. Never used by the jury.
+#
+#   docker compose -f docker-compose.yml -f compose.local-models.yml up -d
+#
+# Folder: ~/.ollama/models, the one a native Ollama uses. OSIRIS_MODELS_DIR
+# changes it. The "models" job finds both models there and downloads nothing.
+# To always use this file, add one line to solution/.env:
+#   COMPOSE_FILE=docker-compose.yml:compose.local-models.yml
+# =============================================================================
+services:
+  ollama:
+    # This computer only, so that `ollama run qwen2.5:3b` works in a terminal. A native `ollama serve` uses the
+    # same port: run one or the other.
+    ports: ["127.0.0.1:11434:11434"]
+    volumes:
+      - type: bind
+        source: ${OSIRIS_MODELS_DIR:-${HOME}/.ollama/models}
+        target: /root/.ollama/models
+        bind:
+          create_host_path: false # a wrong path must fail, not start an empty folder and download again

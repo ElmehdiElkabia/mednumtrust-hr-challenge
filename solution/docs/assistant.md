@@ -30,6 +30,9 @@ uv pip install --python .venv/bin/python -r requirements.txt
    the year, the kind of leave or the day ("Et pour 2026 ?", "Et les RTT ?"), the new value simply replaces the old one in
    the previous question, without the model. Nothing is taken from the previous answer: the data is read again with the
    rights of the current user. "Et pour 2026 ?" without a previous question, or after a refusal, asks what is meant.
+   An empty or blank message gets a request for the question, without the model. In a message of more than 450 characters
+   the guardrails read everything, then the search and the prompts get the sentences that ask something and the facts just
+   before them (`main_question`).
 3. **Fixed questions** ([intents.py](../intents.py)): leave balances (own, or a report's for a manager), the asker's own
    salary, the range of a grade and the average salary of a manager's own team use a fixed query with bound parameters.
    A salary is the latest one in effect on the day asked about: the date given, the end of the month or year, or the
@@ -42,18 +45,22 @@ uv pip install --python .venv/bin/python -r requirements.txt
    days named, "Thursday to Tuesday" is checked as two weeks, and stays of the same year are added, but not alternatives
    ("or"), days after "including" or different years. Remote work from Spain on a Tuesday gets both rules, each with its
    source. [countries.py](../countries.py) lists the EU members. An unknown place is not guessed.
-5. **Route**: the model chooses `documents`, `database`, `both`, `clarify` or `greeting`. Three rules correct it: what is
+5. **Company words** ([company_words.py](../company_words.py)): "Combien de Zéphyrs avons-nous ?" has no answer before HR
+   explains the word. A word that counts, lists or measures a group and that is in no table, rule, example or document is
+   asked back, without the model. If a learned word has a close meaning, it is proposed, never applied. A question about a
+   learned word goes to the database, and "Qu'est-ce qu'un Zéphyr ?" gets the definition.
+6. **Route**: the model chooses `documents`, `database`, `both`, `clarify` or `greeting`. Three rules correct it: what is
    permitted is a policy (`documents`), a number of people is a fact (`database`), and a personal question that depends on
    the job, grade or seniority needs `both`.
-6. **Tools**: the route calls registered tools only (`tools/registry.py`), which check the role and the arguments.
+7. **Tools**: the route calls registered tools only (`tools/registry.py`), which check the role and the arguments.
    - `documents`: hybrid search, then an answer from the passages with citations, or "I cannot find this".
    - `database`: generated SQL. The sentence must contain every value of the result, with the right unit and no other
      number. Otherwise the plain values are shown.
    - `both`: the person's own job facts (`hr.my_profile`) plus the passages.
-7. **Evidence** ([evidence.py](../evidence.py)): see below.
-8. **Output scan**: if a protected value appears in the answer, the rows or a source snippet, the reply becomes a refusal.
+8. **Evidence** ([evidence.py](../evidence.py)): see below.
+9. **Output scan**: if a protected value appears in the answer, the rows or a source snippet, the reply becomes a refusal.
    HTML and images are removed.
-9. **Log**: question, rewritten question, route, SQL, sources, latency and refusal in `memory.messages`. The service log
+10. **Log**: question, rewritten question, route, SQL, sources, latency and refusal in `memory.messages`. The service log
    gives the reason of a failure as a code (`unknown_table`, `grouping`, `invented_period`, `execution_42703`,
    `unsupported_claim`...), without private values. With `DEBUG=true` in `.env`, the log also gives one line per answer
    with the time and the number of calls of each step ([timing.py](../timing.py)): no question and no value.
@@ -105,9 +112,21 @@ statistics and stay available.
 | Examples | partly: the 18 seed examples and 5 of ours, one embedding each; no N/E/M/V/O extraction, no paraphrases |
 | Business rules | yes: `nl2sql/rules.json` gives the SQL form of the rules, written by hand from `business_rules.md` |
 | Retrieval | partly: closest examples by embedding, rules by embedding and keywords; no calibrated thresholds, no reranker |
-| Table selection | partly: each table has its own bilingual description (`nl2sql/table_topics.json`), searched by embedding and keywords and merged with the tables of the examples and rules; no refinement by the model |
+| Table selection | partly: each table has its own bilingual description (`nl2sql/table_topics.json`), searched by embedding and keywords and merged with the tables of the examples and rules. The table that names a group ("par site", "by country") is always given; no refinement by the model |
 | Example-driven and documentation-driven modes | missing: one prompt with both |
 | Validation, execution, correction | yes: also refuses a name or a period that the question does not give; one correction attempt with the error message |
+
+**Mistakes repaired in code.** The small model repeats a few mistakes, so the query is corrected before it is checked
+([guard.py](../nl2sql/guard.py), [filters.py](../nl2sql/filters.py)). Nothing is repaired when the meaning is in doubt: the second attempt gets the reason.
+
+- "chez MedNumTrust" becomes "dans l'entreprise" in the question for the model, which took the name for a person.
+- `performance_reviews.site_id` or `departments.site_id` do not exist: the site of the person is used, with the missing join.
+- "Combien de personnes embauchées en 2025" also counts those who left since: the filter on active employees is removed.
+- A filter on the contract, the work mode, the recruitment stage, the gender, the reason of a departure or the managers is
+  removed when no word of the question or of a learned definition asks for it. The rule of pay statistics (CDI and CDD) stays.
+- `departments.name = 'Paris'` is refused with the place of the value (`sites.city`): the answer would be a false zero.
+- A question that counts people needs `COUNT` or `SUM`, and a name in a filter must be a whole word of the question.
+- A reply that never ends is cut after 260 tokens and gets the second attempt. Twice in a row, it is an error, not an answer.
 
 ## Hybrid search
 
@@ -141,6 +160,11 @@ with the same `session_id` sees nothing of the first one.
     It is also copied to a note in `hr_brain/40-validated-feedback/`, one file per word (`brain_notes.py`). A new definition
     is added below the old one. The copy goes one way: the assistant reads PostgreSQL, so editing a note changes nothing.
     If the vault is missing, the feedback is still saved. `OBSIDIAN_ENABLED=false` turns the copy off.
+    The word is recognised in the singular, the plural and the feminine, and a word can be defined by another one.
+    [definitions.py](../nl2sql/definitions.py) turns the dates and "toujours en poste" of the definition into exact SQL
+    conditions and puts them in the generated query, whatever the model wrote. A place, a contract or a grade of the
+    definition must be in the query, otherwise it is refused. The answer repeats the definition that was applied.
+    The words of the business rules (salarié, cadre, effectif, CDI...) cannot get another meaning.
   - A definition sent by someone else waits for a human: `pending`. There is no screen to approve it yet.
   - Anything else is stored and never used: `rejected`. That includes text about access, roles, salaries or secrets.
 

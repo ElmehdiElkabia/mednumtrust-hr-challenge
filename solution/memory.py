@@ -19,10 +19,12 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 
 from auth import UserContext
 from brain_notes import save_definition
+from company_words import mentions, same_term
 from config import get_settings
 from database import DatabaseError
 from guardrails import fold, has_leak, refusal_reason
 from ingestion.sanitizer import find_injection
+from tools.vector_tools import EmbeddingError, embed_texts
 
 
 _pool_lock = Lock()
@@ -133,10 +135,14 @@ def preferred_language(user: UserContext) -> str | None:
 
 # --- Company words learned from HR feedback ---
 
-# « Term » est / signifie / désigne ... : the only kind of correction that is reused.
-_DEFINITION = re.compile(
-    r"[«\"“']\s*(?P<term>[^«»\"“”']{2,40}?)\s*[»\"”']\s*(est|sont|signifie|designe|désigne|veut dire|is|are|means|refers to)\s+"
-    r"(?P<definition>.{5,300})", re.IGNORECASE | re.DOTALL)
+# « Term » est / signifie / désigne ... : the only kind of correction that is reused. Without quotation marks, the
+# term must have a capital letter: "Un Zéphyr est ...", but not "Un salarié est ...".
+_MEANS = r"(?i:est|sont|signifie|designe|désigne|veut dire|is|are|means|refers to)"
+_DEFINITIONS = (
+    re.compile(rf"[«\"“']\s*(?P<term>[^«»\"“”']{{2,40}}?)\s*[»\"”']\s*{_MEANS}\s+(?P<definition>.{{5,300}})", re.DOTALL),
+    re.compile(rf"\b(?i:une?|les|le terme|the term|an?|the)\s+(?P<term>[A-ZÀ-Ý][\w-]+(?: [A-ZÀ-Ý][\w-]+){{0,2}})\s+{_MEANS}\s+"
+               r"(?P<definition>.{5,300})", re.DOTALL),
+)
 # A definition describes people or things. It never talks about access, rules or protected data.
 _NOT_A_DEFINITION = re.compile(
     r"\b(acces|access|autoris\w*|allowed|permission\w*|droits?|roles?|admin\w*|public\w*|confidenti\w*|secret\w*|regles?"
@@ -144,10 +150,17 @@ _NOT_A_DEFINITION = re.compile(
     r"repond\w*|answer|https?|select|drop|delete|insert|update)\b|[<>{};]")
 
 
+# The business rules define these words (data/nl2sql_seed/business_rules.md). A correction cannot give them another meaning.
+_RESERVED = ("salarié", "employé", "employee", "effectif", "headcount", "ETP", "FTE", "cadre", "non-cadre", "manager", "ancienneté",
+             "seniority", "turnover", "CODIR", "mon équipe", "my team", "congé", "leave", "RTT", "CDI", "CDD", "absentéisme")
+
+
 def parse_definition(user: UserContext, correction: str) -> tuple[str, str] | None:
     """The (term, definition) found in a correction, or None when it is not a harmless definition."""
-    match = _DEFINITION.search(correction)
+    match = next((found for pattern in _DEFINITIONS if (found := pattern.search(correction))), None)
     if not match or len(correction) > 400 or _NOT_A_DEFINITION.search(fold(correction)):
+        return None
+    if any(same_term(match["term"], word) for word in _RESERVED):
         return None
     if find_injection(correction) or has_leak(correction) or refusal_reason(user, correction):
         return None
@@ -162,6 +175,16 @@ def _decide(user: UserContext, correction: str | None) -> tuple[str, tuple[str, 
     return ("rejected" if learned is None else "learned" if user.role == "hr_admin" else "pending"), learned
 
 
+def _save_term(conn: psycopg.Connection, user: UserContext, term: str, definition: str) -> str:
+    """One definition for each word: "Zéphyrs" updates "Zéphyr". Returns the name it is stored under."""
+    names = [row[0] for row in conn.execute("SELECT term FROM memory.terms").fetchall()]
+    name = next((known for known in names if same_term(known, term)), term)
+    conn.execute("INSERT INTO memory.terms (term, definition, employee_id) VALUES (%s, %s, %s)"
+                 " ON CONFLICT (term) DO UPDATE SET definition = excluded.definition,"
+                 " employee_id = excluded.employee_id", (name, definition, user.employee_id))
+    return name
+
+
 def learn_correction(user: UserContext, correction: str | None) -> tuple[str, str | None]:
     """What the agent learns from a correction the gateway has already stored and matched to the user's answer.
 
@@ -172,11 +195,9 @@ def learn_correction(user: UserContext, correction: str | None) -> tuple[str, st
     if status != "learned":
         return status, None
     with _transaction(user) as conn:
-        conn.execute("INSERT INTO memory.terms (term, definition, employee_id) VALUES (%s, %s, %s)"
-                     " ON CONFLICT (term) DO UPDATE SET definition = excluded.definition,"
-                     " employee_id = excluded.employee_id", (*learned, user.employee_id))
-    save_definition(*learned)  # after the commit: the note never says more than the database
-    return status, learned[0]
+        term = _save_term(conn, user, *learned)
+    save_definition(term, learned[1])  # after the commit: the note never says more than the database
+    return status, term
 
 
 def save_feedback(user: UserContext, session_id: str, message_id: UUID, rating: int, correction: str | None) -> str | None:
@@ -193,18 +214,43 @@ def save_feedback(user: UserContext, session_id: str, message_id: UUID, rating: 
                      (message_id, user.employee_id, rating,
                       "[removed]" if correction and has_leak(correction) else correction, status))
         if status == "learned":
-            conn.execute("INSERT INTO memory.terms (term, definition, employee_id) VALUES (%s, %s, %s)"
-                         " ON CONFLICT (term) DO UPDATE SET definition = excluded.definition,"
-                         " employee_id = excluded.employee_id", (*learned, user.employee_id))
+            term = _save_term(conn, user, *learned)
     if status == "learned":
-        save_definition(*learned)  # after the commit: the note never says more than the database
+        save_definition(term, learned[1])  # after the commit: the note never says more than the database
     return status
 
 
-def known_terms(user: UserContext, question: str) -> dict[str, str]:
-    """Company words used in the question, singular or plural."""
+def all_terms(user: UserContext) -> dict[str, str]:
     with _transaction(user) as conn:
-        rows = conn.execute("SELECT term, definition FROM memory.terms").fetchall()
-    text = fold(question)
-    return {term: definition for term, definition in rows
-            if re.search(rf"\b{re.escape(fold(term).rstrip('s'))}s?\b", text)}
+        return dict(conn.execute("SELECT term, definition FROM memory.terms ORDER BY term").fetchall())
+
+
+def known_terms(user: UserContext, question: str) -> dict[str, str]:
+    """Company words used in the question, in any form: singular, plural or feminine.
+
+    A word can be defined by another one ("Un « Builder » est un Bâtisseur de Lyon"): both definitions are needed.
+    """
+    terms = all_terms(user)
+    used = {term: definition for term, definition in terms.items() if mentions(question, term)}
+    inside = {term: definition for term, definition in terms.items() if any(mentions(text, term) for text in used.values())}
+    return used | inside
+
+
+CLOSE_MEANING = 0.65
+
+
+def closest_term(user: UserContext, word: str) -> tuple[str, str] | None:
+    """The learned word nearest to an unknown one ("builders", "Bâtisseur"), to propose it to the user.
+
+    Only proposed, never applied: with this embedding model, words that mean the same thing score 0.57 to 0.92 and
+    unrelated ones up to 0.70, so no limit separates them.
+    """
+    terms = all_terms(user)
+    if not terms:
+        return None
+    try:
+        asked, *vectors = embed_texts([fold(word), *map(fold, terms)])
+    except EmbeddingError:
+        return None  # the question is asked back all the same, without a proposal
+    score, best = max((sum(a * b for a, b in zip(asked, vector)), term) for vector, term in zip(vectors, terms))
+    return (best, terms[best]) if score >= CLOSE_MEANING else None

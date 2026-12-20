@@ -16,6 +16,10 @@
     "topics": "ancienneté, seniority",
     "sql": "years of one person: (DATE '2026-12-01' - hire_date) / 365.25 -- average: SELECT ROUND(AVG((DATE '2026-12-01' - hire_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"
   },
+  "hired": {
+    "topics": "personnes embauchées, embauches, recrues, arrivées pendant une période, people hired, new hires, joiners",
+    "sql": "FROM employees e WHERE e.hire_date BETWEEN '<Y>-01-01' AND '<Y>-12-31' -- no filter on termination_date: people who left since were hired too"
+  },
   "age": {
     "topics": "âge, âge moyen, age of employees, average age",
     "sql": "SELECT ROUND(AVG((DATE '2026-12-01' - birth_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"

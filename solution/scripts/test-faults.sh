@@ -50,10 +50,16 @@ check "web stays alive" 200 "$(code /api/health)"
 check "question that needs a model: error, no answer" "50[234]" "$(ask "$POLICY")"
 
 echo "== Model that answers nonsense"
-"$PYTHON" scripts/broken_model.py "$BROKEN_PORT" & BROKEN=$!
-trap 'kill "$BROKEN" 2>/dev/null' EXIT
+# Docker Desktop forwards host.docker.internal to 127.0.0.1. On Linux it is the address of the Docker bridge.
+BIND=127.0.0.1
+[[ "$(uname -s)" == Linux ]] && BIND="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
+SENT="$(mktemp)"
+REAL_OLLAMA_URL="http://$BIND:11434" "$PYTHON" scripts/broken_model.py "$BROKEN_PORT" "$BIND" >"$SENT" & BROKEN=$!
+trap 'kill "$BROKEN" 2>/dev/null; rm -f "$SENT"' EXIT
 agents_with_model "http://host.docker.internal:$BROKEN_PORT"
 check "unreadable model reply: error, no answer" "50[234]" "$(ask "$VAGUE")"
+# Without this, a server that cannot be reached would pass the check above.
+check "the nonsense was really received" "[1-9][0-9]*" "$(grep -c nonsense "$SENT")"
 kill "$BROKEN" 2>/dev/null; wait "$BROKEN" 2>/dev/null
 
 echo "== Back to the real model"
@@ -80,11 +86,14 @@ until_code /api/ready 200 90
 check "Docker started it again" "$((before + 1))" "$(docker inspect -f '{{.RestartCount}}' "$(env_ compose ps -aq agents)")"
 check "real answer again" "200\+answer" "$(ask "$POLICY")"
 
-echo "== Every container restarted"
+echo "== Every container restarted, a learned word is kept"
+learned() { env_ run "$PYTHON" scripts/learn_word.py "$1"; }
+check "HR teaches a word" learned "$(learned teach)"
 env_ compose restart db web agents >/dev/null 2>&1
 until_code /api/ready 200 120
 check "ready again" 200 "$(code /api/ready)"
 check "real answer again" "200\+answer" "$(ask "$POLICY")"
+check "the word is still known, in a new session, with the right count" right "$(learned ask)"
 
 echo "== Missing secrets"
 out="$(env_ compose run --rm --no-deps -T -e OSIRIS_INTERNAL_API_TOKEN= agents 2>&1)"; status=$?

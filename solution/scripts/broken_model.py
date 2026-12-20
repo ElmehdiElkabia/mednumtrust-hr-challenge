@@ -1,7 +1,9 @@
 """A language model server that answers nonsense, to test the assistant against malformed replies.
 
-  python scripts/broken_model.py 18999
+  python scripts/broken_model.py 18999 [address]
 
+The address is 127.0.0.1 by default. On Linux a container cannot reach it: give the address of the Docker bridge.
+Prints one line for each nonsense reply, so that the test knows the assistant really asked.
 Same routes as Ollama. /api/chat returns text that is not the JSON asked for; embeddings have the right shape,
 so only the chat model is broken. Used by scripts/test-faults.sh. Standard library only.
 """
@@ -37,6 +39,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/api/chat":
             return self._forward(data)
         model = json.loads(data).get("model", "")
+        print("nonsense sent", flush=True)
         self._reply(json.dumps({"model": model, "created_at": "2026-12-01T00:00:00Z", "done": True, "done_reason": "stop",
                                 "message": {"role": "assistant", "content": "{\"route\": \"??\", oops"}}).encode())
 
@@ -45,4 +48,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+    ThreadingHTTPServer((sys.argv[2] if len(sys.argv) > 2 else "127.0.0.1", int(sys.argv[1])), Handler).serve_forever()

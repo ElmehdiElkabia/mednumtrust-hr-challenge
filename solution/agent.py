@@ -17,10 +17,11 @@ import memory
 import timing
 from answering import Answer, AnswerError, detect_language, find_passages, generate_answer
 from auth import UserContext
+from company_words import asks_for_people, asks_meaning, unknown_term
 from database import DatabaseError
 from evidence import quantities, split_dates, supported, table_cells
 from guardrails import fold, has_leak, plain_text, refusal_reason
-from intents import counts_people, fixed_tool, is_only_period, with_new_detail
+from intents import counts_people, fixed_tool, is_only_period, main_question, says_nothing, with_new_detail
 from llm import ModelError, ask_json
 from nl2sql.guard import AccessDenied, GroupTooSmall
 from nl2sql.pipeline import is_personal
@@ -49,6 +50,14 @@ MESSAGES = {
                           "période ou quel type d'information ?",
                 "English": "Could you specify your question? For example: which team, person, period or kind of "
                            "information?"},
+    "unknown_term": {"French": "Je ne connais pas le terme « {term} » : il n'est ni dans les données RH ni dans les documents, et "
+                               "je préfère ne pas deviner. Pouvez-vous préciser ce qu'il signifie ?",
+                     "English": "I do not know the term “{term}”: it is neither in the HR data nor in the documents, and I "
+                                "would rather not guess. Could you specify what it means?"},
+    "closest_term": {"French": " Vouliez-vous dire « {term} » ({definition}) ? Si oui, reposez la question avec ce mot.",
+                     "English": " Did you mean “{term}” ({definition})? If so, ask again with this word."},
+    "definition": {"French": "Définition validée par les RH : « {term} » désigne {definition}.",
+                   "English": "Definition validated by HR: “{term}” means {definition}."},
     "help": {"French": "Bonjour ! Je réponds aux questions RH de MedNumTrust : politiques internes, congés, formations, "
                        "effectifs. Quelle est votre question ?",
              "English": "Hello! I answer MedNumTrust HR questions: policies, leave, training, headcount. "
@@ -289,8 +298,14 @@ def _database(question: str, user: UserContext, language: str) -> dict[str, Any]
         answer = _phrase_rows(question, result["columns"], rows, language)
         if result["small_groups_hidden"] and len(rows) > 1:
             answer += "\n" + MESSAGES["small_groups"][language]
+    for term, definition in result["terms"].items():  # the reader sees which meaning was counted
+        answer += "\n" + _definition(term, definition, language)
     return {"answer": answer, "sql": result["sql"],
             "sql_result": {"columns": result["columns"], "rows": rows}}
+
+
+def _definition(term: str, definition: str, language: str) -> str:
+    return MESSAGES["definition"][language].format(term=term, definition=definition.rstrip(" ."))
 
 
 def _leave_balance(tool: str, arguments: dict[str, Any], user: UserContext, language: str) -> dict[str, Any]:
@@ -399,12 +414,21 @@ def _route(question: str, user: UserContext, language: str) -> dict[str, Any]:
         return {**reply, "route": "both" if reply.get("sources") else "clarify" if reply.get("needs_clarification") else "database"}
     if is_only_period(question):  # "Et pour 2026 ?" without a question before it
         return {"answer": MESSAGES["clarify"][language], "needs_clarification": True, "route": "clarify"}
+    terms = memory.known_terms(user, question)
+    if terms and asks_meaning(question):
+        return {"answer": "\n".join(_definition(*term, language) for term in terms.items()), "route": "definition"}
+    if unknown := unknown_term(question, user, terms):
+        answer = MESSAGES["unknown_term"][language].format(term=unknown)
+        if near := memory.closest_term(user, unknown):
+            answer += MESSAGES["closest_term"][language].format(term=near[0], definition=near[1].rstrip(" ."))
+        return {"answer": answer, "needs_clarification": True, "route": "clarify:unknown_term"}
     if policy := apply_policy(question, user, language):
         if policy.asks_back:
             return {"answer": policy.answer.text, "needs_clarification": True, "route": "clarify"}
         reply = _cited(policy.answer, policy.passages)
         return {**_with_profile(reply, policy.profile), "route": "both"} if policy.profile else {**reply, "route": "documents"}
-    route = choose_route(question)
+    # A company word names a group of people: its members are in the database.
+    route = "database" if terms and asks_for_people(question) else choose_route(question)
     if route in ("clarify", "greeting"):
         message = MESSAGES["clarify" if route == "clarify" else "help"][language]
         return {"answer": message, "needs_clarification": route == "clarify", "route": route}
@@ -457,11 +481,14 @@ def answer_turn(user: UserContext, session_id: str, message: str,
         if chosen:
             conversation.save_language(user, chosen)
         language = conversation.preferred_language(user) or language
-        if chosen and "?" not in message:
+        if says_nothing(message):  # valid for the contract, but there is no question: no model is needed to say so
+            reply = {"answer": MESSAGES["clarify"][language], "needs_clarification": True, "route": "clarify:empty"}
+        elif chosen and "?" not in message:
             reply = {"answer": MESSAGES["language"][chosen], "route": "preference"}
         else:
             if reason is None:
-                questions = complete_question(message, conversation.last_turn(user, session_id))
+                # The whole message was checked above. The rest works on what it asks.
+                questions = complete_question(main_question(message), conversation.last_turn(user, session_id))
                 # Checked again: a harmless follow-up can complete a forbidden question.
                 reason = next(filter(None, (refusal_reason(user, q) for q in questions if q != message)), None)
             reply = _refusal(reason, language) if reason else _answer(questions[0], user, language)

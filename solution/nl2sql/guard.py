@@ -15,6 +15,7 @@ from sqlglot.errors import SqlglotError
 from auth import UserContext
 from config import get_settings
 from guardrails import fold
+from intents import counts_people
 from nl2sql.groups import UnsupportedStatistic, limit_to_groups
 
 MAX_ROWS = 200
@@ -141,8 +142,22 @@ def _check_access(query: exp.Expression, tables: set[str], user: UserContext) ->
         raise AccessDenied
 
 
+# Not the domain of an e-mail address.
+_COMPANY = re.compile(r"(?:\b(?P<where>chez|à|a)\s+|\b(?P<english>at|in|of|for|from|within|by|does|is|has)\s+)?(?<![@\w.-])MedNumTrust(?!\w|\.\w)",
+                      re.IGNORECASE)
+
+
+def without_company_name(question: str) -> str:
+    """"chez MedNumTrust" becomes "dans l'entreprise": the small model cut the name into "Med" and "NumTrust", a person."""
+    return _COMPANY.sub(lambda found: "dans l'entreprise" if found["where"] else
+                        f"{found['english']} the company" if found["english"] else "l'entreprise", question)
+
+
 def check_names(sql: str, question: str, terms: Iterable[str] = ()) -> None:
-    """Refuse a filter on a person the question does not name: the small model sometimes invents one."""
+    """Refuse a filter on a person the question does not name: the small model sometimes invents one.
+
+    Whole words are compared: "Dub" is not a name of the question about Dubois.
+    """
     asked = fold(question)
     for term in terms:  # a learned word is not a name
         asked = asked.replace(fold(term), "")
@@ -150,7 +165,8 @@ def check_names(sql: str, question: str, terms: Iterable[str] = ()) -> None:
         columns = {column.name.lower() for column in condition.find_all(exp.Column)}
         if columns and columns <= {"first_name", "last_name"}:
             for value in condition.find_all(exp.Literal):
-                if fold(value.this).strip("%") not in asked:
+                name = fold(value.this).strip("% ")
+                if not re.search(rf"(?<!\w){re.escape(name)}(?!\w)", asked):
                     raise SqlRejected(f"The question does not name {value.this}. Remove this filter.", "invented_name")
 
 
@@ -162,9 +178,13 @@ _PERIOD = re.compile(
 _DATE_LITERAL = re.compile(r"\d{4}-\d\d-\d\d")
 
 
+def mentions_period(question: str) -> bool:
+    return bool(_PERIOD.search(fold(question)))
+
+
 def check_period(sql: str, question: str) -> None:
     """Refuse a date range when the question gives no period: copied from an example, it silently drops rows."""
-    if _PERIOD.search(fold(question)):
+    if mentions_period(question):
         return
     today = get_settings().reference_date.isoformat()
     for condition in sqlglot.parse_one(sql, dialect="postgres").find_all(exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between):
@@ -223,7 +243,7 @@ def total_only(sql: str, question: str) -> str:
         return sql
     try:
         query = sqlglot.parse_one(sql, dialect="postgres")
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.SqlglotError:
         return sql  # check_sql gives the reason
     if not isinstance(query, exp.Select) or not query.args.get("group") or query.args.get("having"):
         return sql
@@ -235,6 +255,88 @@ def total_only(sql: str, question: str) -> str:
     query.set("expressions", totals)
     for part in ("group", "order", "limit"):
         query.set(part, None)
+    return query.sql(dialect="postgres")
+
+
+# Tables with one row or more for each person, and the columns that only the table employees has.
+_ABOUT_A_PERSON = {"salaries", "current_salaries", "leave_requests", "leave_balances", "training_enrollments", "performance_reviews"}
+_ONLY_IN_EMPLOYEES = {"site_id", "department_id", "position_id", "manager_id", "gender", "birth_date", "hire_date",
+                      "termination_date", "contract_type", "work_mode", "fte", "first_name", "last_name"}
+# A department and a job have no site: the person has one. Not for job postings, which have their own.
+_PLACES = {"departments": {"site_id", "position_id"}, "job_positions": {"site_id", "department_id"}}
+_POSTINGS = {"job_postings", "applications"}
+
+
+def join_employees(sql: str) -> str:
+    """Add the join that the small model forgets: "performance_reviews r JOIN sites s ON s.site_id = r.site_id".
+
+    A review, a leave request or a salary belongs to a person, and the person to a site. The same for the site of a
+    department ("d.site_id"), a column that does not exist. The rest of the query is unchanged.
+    """
+    try:
+        query = sqlglot.parse_one(sql, dialect="postgres")
+    except sqlglot.errors.SqlglotError:
+        return sql  # check_sql gives the reason
+    source = query.args.get("from_")
+    if not isinstance(query, exp.Select) or source is None or not isinstance(source.this, exp.Table):
+        return sql
+    joins = query.args.get("joins") or []
+    tables = {table.alias_or_name: table.name.lower() for table in (source.this, *(join.this for join in joins))
+              if isinstance(table, exp.Table)}
+    places = {} if _POSTINGS & set(tables.values()) else _PLACES
+    lost = [column for column in query.find_all(exp.Column)
+            if column.name.lower() in (_ONLY_IN_EMPLOYEES if (name := tables.get(column.table)) in _ABOUT_A_PERSON else places.get(name, ()))]
+    people = [alias for alias, name in tables.items() if name == "employees"]
+    if not lost or len(people) > 1:  # two people: which one is meant is not known
+        return sql
+    person = people[0] if people else None
+    if person is None:
+        owner = source.this.alias_or_name
+        if tables[owner] not in _ABOUT_A_PERSON or "e" in tables:
+            return sql
+        person = "e"
+        join = sqlglot.parse_one(f"SELECT 1 FROM x JOIN employees e ON e.employee_id = {owner}.employee_id", dialect="postgres")
+        query.set("joins", [*join.args["joins"], *joins])
+    for column in lost:
+        column.set("table", exp.to_identifier(person))
+    return query.sql(dialect="postgres")
+
+
+def check_count(sql: str, question: str) -> None:
+    """"How many women ...?" is answered by a count, never by an average or a gap copied from a rule."""
+    if not counts_people(fold(question)):
+        return
+    query = sqlglot.parse_one(sql, dialect="postgres")
+    columns = {column.name.lower() for column in query.find_all(exp.Column)}
+    if not query.find(exp.Count, exp.Sum) and not columns & {"headcount_january_1", "departures", "headcount"}:
+        raise SqlRejected("The question asks how many: return COUNT(*) with the filters of the question, and no average.", "not_a_count")
+
+
+_HIRED = re.compile(r"\b(embauche\w*|recrutee?s?|recrues?|arrive(e|s|es)|hired|hires|joined|joiners?)\b")
+_STILL_HERE = re.compile(r"\b(actifs?|actives?|active|encore|toujours|still|actuel\w*|current\w*|now|en poste|present(e?s)?)\b")
+
+
+def hired_then(sql: str, question: str) -> str:
+    """"How many people were hired in 2025?" also counts those who left since: a hire is an event.
+
+    The small model adds "termination_date IS NULL" to every question about employees. The filter stays when the
+    question asks for people who are still here, and in a headcount at a date (there it is inside an OR).
+    """
+    asked = fold(question)
+    if not _HIRED.search(asked) or _STILL_HERE.search(asked):
+        return sql
+    try:
+        query = sqlglot.parse_one(sql, dialect="postgres")
+    except sqlglot.errors.SqlglotError:
+        return sql  # check_sql gives the reason
+    for where in list(query.find_all(exp.Where)):
+        tests = list(where.this.flatten()) if isinstance(where.this, exp.And) else [where.this]
+        if not any(column.name.lower() == "hire_date" for test in tests for column in test.find_all(exp.Column)):
+            continue
+        kept = [test for test in tests if not (isinstance(test, exp.Is) and isinstance(test.expression, exp.Null)
+                                               and isinstance(test.this, exp.Column) and test.this.name.lower() == "termination_date")]
+        if kept and len(kept) < len(tests):
+            where.set("this", exp.and_(*kept, copy=False))
     return query.sql(dialect="postgres")
 
 

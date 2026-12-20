@@ -161,7 +161,7 @@ def require_token(request: Request) -> None:
 def _route(agent_route: str) -> Route:
     base = agent_route.split(":", 1)[0]
     return {"database": "sql", "documents": "documents", "both": "hybrid", "clarify": "clarification",
-            "greeting": "conversational", "preference": "conversational", "refused": "refusal"}.get(base, "abstention")
+            "greeting": "conversational", "preference": "conversational", "definition": "conversational", "refused": "refusal"}.get(base, "abstention")
 
 
 def _guardrails(agent_route: str) -> list[dict[str, Any]]:

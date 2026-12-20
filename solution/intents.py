@@ -39,6 +39,48 @@ _COUNTS_PEOPLE = re.compile(
     r"|applications|embauches|hires|departs)\b")
 
 
+# --- Long messages ---
+
+MAX_QUESTION = 450  # the tools accept 500 characters, and the models read short questions better
+_SENTENCE = re.compile(r"(?<=[.!?…])\s+|\n+")
+_ASKS = re.compile(r"\?\s*$|^\W*(combien|quel(le)?s?|qui|quand|comment|pourquoi|ou|puis-je|peux-tu|pouvez-vous|est-ce|ai-je|donne[rz]?"
+                   r"|liste[rz]?|montre[rz]?|indique[rz]?|dis|how|what|who|when|which|where|why|can|could|do|does|is|are|am|give|list"
+                   r"|show|tell)\b")
+
+
+def main_question(message: str) -> str:
+    """What a long message asks. A story before the question stays out of the search and of the prompts.
+
+    Keeps the sentences that ask something, the last ones first, then the facts just before them ("J'ai 6 ans
+    d'ancienneté.") while there is room. The order of the message is kept. Nothing is summarised or invented.
+    """
+    if len(message) <= MAX_QUESTION:
+        return message
+    sentences = [part.strip() for part in _SENTENCE.split(message) if part.strip()]
+    asking = [index for index, part in enumerate(sentences) if _ASKS.search(fold(part))]
+    # Nothing asks: the end of the message is the closest thing to a request.
+    last = asking[-1] if asking else len(sentences) - 1
+    facts = [index for index in range(last - 1, -1, -1) if index not in asking]
+    kept, size, seen = set(), 0, set()
+    for index in [*reversed(asking), *([] if asking else [last]), *facts]:
+        text = fold(sentences[index])
+        if text in seen:
+            continue
+        if size + len(sentences[index]) + 1 > MAX_QUESTION:
+            if kept:
+                break
+            return sentences[index][-MAX_QUESTION:].split(" ", 1)[-1]  # one very long sentence: its end
+        seen.add(text)
+        kept.add(index)
+        size += len(sentences[index]) + 1
+    return " ".join(sentences[index] for index in sorted(kept))
+
+
+def says_nothing(message: str) -> bool:
+    """Empty, only spaces, or only signs: there is nothing to answer."""
+    return not re.search(r"\w", message)
+
+
 def counts_people(text: str) -> bool:
     """"Combien de salariés ...", "How many women ...", in a folded text."""
     return bool(_COUNTS_PEOPLE.search(text))

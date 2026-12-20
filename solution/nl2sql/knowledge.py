@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from guardrails import fold
 from nl2sql.guard import TABLES
 from tools.keyword_search import bm25_ranking, fuse
 from tools.vector_tools import embed_texts
@@ -20,6 +21,18 @@ DIRECT_TABLES = 3  # tables always kept because their own description matches th
 MAX_TABLES = 6
 MY_PROFILE = ("my_profile(hire_date, contract_type, job_title, job_family, grade, status_label, is_manager, "
               "department, site, country, work_mode, fte) -- one row: the person asking")
+# "note moyenne par site": without the table sites, the model looks for the site where it is not. Employees and
+# departments are always given.
+_BY = r"\b(?:par|by|per|chaque|each|every) "
+_DIMENSIONS = {
+    "sites": re.compile(rf"\bsites?\b|{_BY}(?:ville|pays|city|country|office|location)\b"),
+    "job_positions": re.compile(rf"{_BY}(?:poste|metier|famille|grade|job|position)\b"),
+}
+
+
+def grouping_tables(question: str) -> set[str]:
+    """The tables that hold the names a question groups by."""
+    return {table for table, pattern in _DIMENSIONS.items() if pattern.search(fold(question))}
 
 
 @dataclass(frozen=True)
@@ -135,7 +148,8 @@ def _rank_tables(question: str, vector: list[float], tables: dict[str, Table]) -
     return [names[i] for i in fuse(by_word, by_meaning)]
 
 
-def retrieve(question: str) -> Context:
+def retrieve(question: str, personal: bool = True) -> Context:
+    """personal: the question is about the person asking. Their own row, my_profile, is a trap for the other questions."""
     knowledge = load_knowledge()
     vector = embed_texts([question])[0]
     examples = _closest(knowledge.examples, vector, 3)
@@ -150,7 +164,9 @@ def retrieve(question: str) -> Context:
         suggested |= entry.tables
     # The best of all suggestions, in the order of their own descriptions. Employees and departments are in most queries.
     tables = {"employees", "departments", *examples[0][1].tables,
-              *[name for name in ranking if name in suggested][:MAX_TABLES]}
+              *[name for name in ranking if name in suggested][:MAX_TABLES], *grouping_tables(question)}
+    if not personal:
+        tables.discard("my_profile")
     return Context(
         tables=[table.document for name, table in knowledge.tables.items() if name in tables],
         examples=[entry for _, entry in examples],

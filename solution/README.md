@@ -41,6 +41,7 @@ solution/
 ├── docs/              architecture · database · web · assistant · ingestion · ai-service-handoff
 ├── docker-compose.yml           the jury command: db, init, web, ollama, models, agents-init, agents
 ├── compose.host-ollama.yml      development: use the Ollama installed on this computer
+├── compose.local-models.yml     development: Ollama in Docker, models from a folder of this computer
 ├── compose.stub.yml             development: the stub instead of the AI
 └── .env.example                 configuration template (development placeholders only)
 ```
@@ -62,6 +63,13 @@ With Ollama already installed on the computer (faster on a Mac, where Docker can
 ollama pull qwen2.5:3b && ollama pull qwen3-embedding:0.6b
 cd solution
 docker compose -f docker-compose.yml -f compose.host-ollama.yml up -d --build
+```
+
+With the models already on the computer (in `~/.ollama/models`) but Ollama in Docker: nothing is downloaded.
+
+```bash
+cd solution
+docker compose -f docker-compose.yml -f compose.local-models.yml up -d --build
 ```
 
 Development with the synthetic stub (answers start with `[STUB]` and are not

@@ -21,6 +21,7 @@ Singapour/Singapore, Philippines, Australie/Australia, Nouvelle-Zélande/New Zea
 Mexique/Mexico, Brésil/Brazil, Argentine/Argentina, Chili/Chile, Colombie/Colombia, Pérou/Peru"""
 
 _IN_EU = {fold(name.strip()): in_eu for names, in_eu in ((_EU, True), (_OTHERS, False)) for name in re.split("[/,]", names)}
+COUNTRY_NAMES = tuple(_IN_EU)
 
 
 def find_countries(text: str) -> dict[str, bool]:

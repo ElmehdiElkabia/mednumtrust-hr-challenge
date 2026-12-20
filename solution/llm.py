@@ -18,6 +18,10 @@ class ModelError(RuntimeError):
     """The language model failed. The message is safe to show to a user."""
 
 
+class UnreadableReply(ModelError):
+    """The model answered, but not with the JSON asked for: often a reply that never ends and is cut."""
+
+
 def warm_up() -> None:
     """Load the chat model before the first question, with the context size of the real calls."""
     settings = get_settings()
@@ -45,7 +49,7 @@ def ask_json(system: str, prompt: str, reply_type: type[Reply], max_tokens: int,
         count(response)
         return reply_type.model_validate_json(response.message.content or "")
     except ValidationError:
-        raise ModelError("The assistant returned an unreadable answer.") from None
+        raise UnreadableReply("The assistant returned an unreadable answer.") from None
     except Exception as exc:
         log.warning("model error: %s", type(exc).__name__)
         raise ModelError("The language model is unavailable.") from None

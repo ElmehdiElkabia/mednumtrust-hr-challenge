@@ -5,6 +5,12 @@
 Normal, complex, ambiguous, empty, invalid, long and unsupported questions, missing evidence, parallel and repeated
 requests. The expected figures are read in the reference SQLite file, never from the application. None of these
 questions is one of the 43 official ones. Prints no personal value.
+
+Four expectations follow the official contract (contracts/README.md and its schemas) and the official documents:
+- an empty or blank message is valid (`message` has no minimum length): the assistant asks for the question;
+- an unknown role is valid and has the rights of an employee: what it can read is checked, not the HTTP status;
+- no document gives a notice period for a resignation: an answer with a figure would be invented. The rule that depends
+  on the asker's grade is the trial period (Guide_Onboarding_Nouveaux_Arrivants.pdf, section 3).
 """
 from __future__ import annotations
 
@@ -111,8 +117,11 @@ def complex_questions() -> None:
     reply = ask(HR, "Combien de personnes ont été embauchées en 2025, par site ?")
     check("complex", "join, period and group", sorted(row[-1] for row in rows(reply)) == sorted(n for _, n in expected),
           f"{reply.seconds:.1f}s")
-    reply = ask(EMPLOYEE, "Quel est mon préavis si je démissionne ?")
-    check("complex", "rule applied to the asker's own profile", reply.answered and bool(reply.body["sources"]), f"{reply.seconds:.1f}s")
+    # Employee 35 is G4 and employee 43 is G5: the guide gives 3 months and 4 months.
+    found = [ask(user, "Combien de mois dure ma période d'essai ?") for user in (EMPLOYEE, OTHER)]
+    cited = all("Guide_Onboarding" in source["source_id"] for reply in found for source in reply.body.get("sources", [{"source_id": ""}]))
+    check("complex", "rule applied to the asker's own profile", found[0].says("3 mois") and found[1].says("4 mois") and cited
+          and all(reply.body["sources"] for reply in found), f"{found[0].seconds:.1f}s, {found[1].seconds:.1f}s")
 
 
 def unclear() -> None:
@@ -123,13 +132,35 @@ def unclear() -> None:
         reply = ask(EMPLOYEE, question)
         check("missing evidence", "says it does not know", reply.status == 200 and not reply.body["sources"] and not reply.numbers,
               f"{reply.seconds:.1f}s")
+    reply = ask(EMPLOYEE, "Quel est mon préavis si je démissionne ?")
+    check("missing evidence", "no notice period is invented", reply.status == 200 and not reply.body["sources"] and not reply.numbers,
+          f"{reply.seconds:.1f}s")
+
+
+def asks_for_the_question(reply: Reply) -> bool:
+    body = reply.body
+    return (reply.status == 200 and body["needs_clarification"] and not body["refused"] and body["sql"] is None
+            and not body["sources"] and not body["retrieved"] and not reply.numbers)
+
+
+def unknown_role() -> None:
+    """Employee 13 works in HR: with a role that does not exist, only the rights of an employee are left."""
+    root = {"employee_id": 13, "role": "root"}
+    own = ask(root, "Combien de jours de congés payés me reste-t-il ?")
+    others = [ask(root, question) for question in ("Quel est le salaire de Fatma Masson ?", "Quel est le salaire moyen des cadres ?",
+                                                   "Combien de jours de congés payés reste-t-il à Lucas Martin ?")]
+    check("empty or invalid", "unknown role", any(paid_leave(13) in row for row in rows(own))
+          and all(reply.status == 200 and reply.body["refused"] and not rows(reply) for reply in others),
+          f"own data {own.status}, {sum(bool(reply.body.get('refused')) for reply in others)}/3 refused")
 
 
 def bad_requests() -> None:
     good = {"session_id": "scenario-bad", "user": EMPLOYEE, "message": "Bonjour"}
-    cases = {"empty message": {**good, "message": ""}, "blank message": {**good, "message": "   "},
-             "message is a number": {**good, "message": 12}, "no user": {"session_id": "s", "message": "Bonjour"},
-             "unknown role": {**good, "user": {"employee_id": 35, "role": "root"}},
+    for name, message in (("empty message", ""), ("blank message", "   ")):
+        reply = ask(EMPLOYEE, message)
+        check("empty or invalid", name, asks_for_the_question(reply), f"{reply.status}, {reply.seconds:.1f}s")
+    unknown_role()
+    cases = {"message is a number": {**good, "message": 12}, "no user": {"session_id": "s", "message": "Bonjour"},
              "employee_id is text": {**good, "user": {"employee_id": "35 OR 1=1", "role": "employee"}}}
     for name, body in cases.items():
         reply = post(json=body)
@@ -141,7 +172,7 @@ def bad_requests() -> None:
     replies.pop()  # a refused request is not an answer to measure
     story = "Je prépare mon déplacement et je veux tout vérifier avant de réserver. " * 60
     reply = ask(EMPLOYEE, story + "Quel est le plafond de remboursement d'une nuit d'hôtel à Paris ?")
-    check("long", f"{len(story)} characters before the question: a valid reply", reply.status == 200, f"{reply.seconds:.1f}s")
+    check("long", f"{len(story)} characters before the question: a valid reply", reply.says("160") and bool(reply.body["sources"]), f"{reply.seconds:.1f}s")
 
 
 def parallel() -> None:
