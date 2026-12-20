@@ -46,7 +46,7 @@ GRANT EXECUTE ON FUNCTION chatbot.my_reports() TO chatbot_ro, hr_view_owner;
 
 DROP VIEW IF EXISTS hr.sites, hr.departments, hr.job_positions, hr.salary_grid, hr.employees, hr.salaries,
     hr.leave_types, hr.leave_requests, hr.leave_balances, hr.trainings, hr.training_enrollments,
-    hr.performance_reviews, hr.job_postings, hr.applications, hr.my_profile;
+    hr.performance_reviews, hr.job_postings, hr.applications, hr.my_profile, hr.current_salaries, hr.turnover;
 
 -- Reference data: any identified user.
 CREATE VIEW hr.sites WITH (security_barrier) AS
@@ -66,15 +66,20 @@ CREATE VIEW hr.job_postings WITH (security_barrier) AS
 CREATE VIEW hr.applications WITH (security_barrier) AS
     SELECT * FROM public.applications WHERE chatbot.is_hr();
 
--- Directory for everyone. People who left, birth dates and departure reasons: HR only (or the person).
--- work_mode, contract_type, fte, hire_date and gender are shown only through aggregates (see sql_guard.py).
+-- Directory for everyone. People who left are visible to HR only. The columns that are not directory
+-- information (gender, dates, contract, working time) are empty for colleagues unless the user is HR.
+-- There is no status column: "on_leave" is private, and termination_date says who is still employed.
 CREATE VIEW hr.employees WITH (security_barrier) AS
-    SELECT e.employee_id, e.employee_code, e.first_name, e.last_name, e.work_email, e.gender,
+    SELECT e.employee_id, e.employee_code, e.first_name, e.last_name, e.work_email,
+           CASE WHEN o.own THEN e.gender END AS gender,
            CASE WHEN o.own THEN e.birth_date END AS birth_date,
-           e.hire_date, e.termination_date,
+           CASE WHEN o.own THEN e.hire_date END AS hire_date,
+           e.termination_date,
            CASE WHEN o.own THEN e.termination_reason END AS termination_reason,
-           e.contract_type, e.department_id, e.position_id, e.manager_id, e.site_id, e.work_mode, e.fte,
-           CASE WHEN o.own THEN e.status END AS status
+           CASE WHEN o.own THEN e.contract_type END AS contract_type,
+           e.department_id, e.position_id, e.manager_id, e.site_id,
+           CASE WHEN o.own THEN e.work_mode END AS work_mode,
+           CASE WHEN o.own THEN e.fte END AS fte
     FROM public.employees e
     CROSS JOIN LATERAL (SELECT chatbot.is_hr()
                                OR coalesce(e.employee_id = chatbot.current_employee_id(), false) AS own) o
@@ -83,6 +88,12 @@ CREATE VIEW hr.employees WITH (security_barrier) AS
 -- Personal records: own rows, all rows for HR, and the team's rows for a manager except salaries.
 CREATE VIEW hr.salaries WITH (security_barrier) AS
     SELECT * FROM public.salaries s WHERE chatbot.is_hr() OR s.employee_id = chatbot.current_employee_id();
+-- Rule R4: the latest salary already in effect on the reference date. Shorter to write than a subquery.
+CREATE VIEW hr.current_salaries WITH (security_barrier) AS
+    SELECT DISTINCT ON (s.employee_id) s.employee_id, s.base_salary, s.bonus_target_pct, s.effective_date
+    FROM public.salaries s
+    WHERE (chatbot.is_hr() OR s.employee_id = chatbot.current_employee_id()) AND s.effective_date <= DATE '2026-12-01'
+    ORDER BY s.employee_id, s.effective_date DESC;
 CREATE VIEW hr.leave_requests WITH (security_barrier) AS
     SELECT * FROM public.leave_requests l WHERE chatbot.may_read(l.employee_id);
 CREATE VIEW hr.leave_balances WITH (security_barrier) AS
@@ -91,6 +102,18 @@ CREATE VIEW hr.training_enrollments WITH (security_barrier) AS
     SELECT * FROM public.training_enrollments t WHERE chatbot.may_read(t.employee_id);
 CREATE VIEW hr.performance_reviews WITH (security_barrier) AS
     SELECT * FROM public.performance_reviews r WHERE chatbot.may_read(r.employee_id);
+
+-- Rule R8: departures of the year divided by the headcount on January 1st. A small model gets this wrong too often.
+CREATE VIEW hr.turnover WITH (security_barrier) AS
+    SELECT y.year, count(*) FILTER (WHERE extract(year FROM e.termination_date) = y.year) AS departures,
+           count(*) FILTER (WHERE e.hire_date <= make_date(y.year, 1, 1) AND (e.termination_date IS NULL
+                            OR e.termination_date > make_date(y.year, 1, 1))) AS headcount_january_1,
+           round(100.0 * count(*) FILTER (WHERE extract(year FROM e.termination_date) = y.year)
+                 / nullif(count(*) FILTER (WHERE e.hire_date <= make_date(y.year, 1, 1) AND (e.termination_date IS NULL
+                            OR e.termination_date > make_date(y.year, 1, 1))), 0), 1) AS turnover_pct
+    FROM public.employees e CROSS JOIN generate_series(2015, 2026) AS y(year)
+    WHERE chatbot.is_hr()
+    GROUP BY y.year;
 
 -- One row about the person asking, used to apply a policy to their situation.
 CREATE VIEW hr.my_profile WITH (security_barrier) AS

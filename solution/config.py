@@ -47,9 +47,14 @@ class Settings(BaseSettings):
     embedding_query_instruction: str = (
         "Given a question from an employee, retrieve passages of HR documents that answer it")
 
+    # "hybrid" adds a keyword ranking to the search by meaning. "vector" is the fallback.
+    search_mode: Literal["vector", "hybrid"] = "hybrid"
+
     llm_temperature: float = Field(ge=0, le=2)
     llm_context_length: int = Field(ge=512, le=32768)
     llm_timeout: float = Field(gt=0, le=600)
+    # How long Ollama keeps the models in memory after a question. Loading them again takes about 6 seconds.
+    model_keep_alive: str = Field(default="15m", pattern=r"^\d+[smh]$")
 
     obsidian_vault_path: Path
     obsidian_enabled: bool = True

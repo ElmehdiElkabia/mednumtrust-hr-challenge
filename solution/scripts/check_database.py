@@ -38,6 +38,7 @@ APP_ROLES = ["chatbot_ro", "knowledge_writer"]
 OPEN_TABLES = {"leave_balances", "leave_types"}  # the only HR tables chatbot_ro may read
 ALL_ROLES = ["employee", "manager", "hr_admin"]
 PERSONAS: dict[str, UserContext] = {}  # filled by main()
+OTHER_SESSIONS: list[int] = []  # sessions of a running API, also filled by main()
 
 
 # --- Helpers ---
@@ -397,7 +398,10 @@ def check_vector_storage_and_search() -> None:
 
 def check_tool_execution() -> None:
     """Registered tool execution"""
-    arguments = {"search_documents": {"question": "politique de télétravail"}}
+    arguments = {"search_documents": {"question": "politique de télétravail"},
+                 "query_hr_data": {"question": "Combien y a-t-il de sites ?"},
+                 "get_report_leave_balance": {"person": "Lucas Fournier"},
+                 "get_grade_range": {"grade": "G5"}}
     problems, count = [], 0
     for role, user in PERSONAS.items():
         names = [s["function"]["name"] for s in tool_schemas(user)]
@@ -465,8 +469,8 @@ def check_cleanup() -> None:
     with admin_connection() as conn:
         for _ in range(10):
             remaining = conn.execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE usename = %s AND application_name = 'mnt_rh_assistant'",
-                (user,)).fetchone()[0]
+                "SELECT count(*) FROM pg_stat_activity WHERE usename = %s AND application_name = 'mnt_rh_assistant' "
+                "AND pid <> ALL(%s)", (user, OTHER_SESSIONS)).fetchone()[0]
             if remaining == 0:
                 break
             time.sleep(0.5)
@@ -487,6 +491,10 @@ def main() -> int:
         has_admin = True
     except Exception as exc:
         has_admin, reason = False, safe(exc)
+
+    if has_admin:
+        with admin_connection() as conn:
+            OTHER_SESSIONS.extend(pid for (pid,) in conn.execute("SELECT pid FROM pg_stat_activity"))
 
     checks = [
         (check_connection, False), (check_pgvector, False), (check_roles, True), (check_hr_tables, True),

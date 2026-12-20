@@ -1,0 +1,19 @@
+{
+  "sites": "sites, offices, locations, cities and countries; sites, agences, bureaux, villes, pays",
+  "departments": "departments, divisions, teams of the company, heads of department, CODIR; départements, services, directions, responsables",
+  "job_positions": "job titles, job families, grades of jobs, executives; métiers, postes, intitulés de poste, familles de métiers, cadres",
+  "salary_grid": "salary bands, minimum and maximum pay of a grade; grille salariale, fourchettes, minimum et maximum par grade",
+  "employees": "employees, staff, headcount, hires, departures, contracts, gender, working time, remote or on-site work mode, managers, e-mail; salariés, effectif, embauches, départs, contrats, temps partiel, télétravail complet, hybride, sur site, femmes, hommes",
+  "salaries": "salary history, raises and the reason of a change; historique des salaires, augmentations, motif",
+  "current_salaries": "current salary, average pay, highest paid; salaire actuel, salaire moyen, rémunération",
+  "leave_types": "kinds of leave and absence; types de congés et d'absences",
+  "leave_requests": "leave requests, absences, sick days, who is away, approved or pending or rejected requests; demandes de congés, absences, arrêts maladie, qui est absent, validées, en attente, refusées",
+  "leave_balances": "leave days accrued, taken and remaining; soldes de congés, jours acquis, pris, restants, CP, RTT",
+  "trainings": "training catalogue, courses, duration, mandatory courses; catalogue des formations, cours, durée, obligatoires",
+  "training_enrollments": "people enrolled in a training, completed, cancelled, no-show, score; inscrits aux formations, formations suivies, terminées, annulées, absents",
+  "performance_reviews": "annual performance reviews and ratings; entretiens annuels, évaluations, notes",
+  "job_postings": "open and filled positions, vacancies, time to fill; postes ouverts, postes pourvus, offres d'emploi, recrutements, délai de recrutement",
+  "applications": "candidates, job applications, where they come from (source), stage of the process, candidates hired; candidatures, candidats, source ou canal de recrutement, étape, cooptation, LinkedIn",
+  "my_profile": "the person asking: own job, grade, site, hire date; mon poste, mon grade, mon site, ma date d'embauche",
+  "turnover": "turnover rate, attrition, departures in a year; taux de turnover, taux de départ, rotation du personnel"
+}

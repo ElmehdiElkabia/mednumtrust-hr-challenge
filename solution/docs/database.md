@@ -91,6 +91,10 @@ flowchart LR
 - Connections are read-only; the pool resets session settings when a connection is returned; a statement timeout cancels slow queries.
 - `check_database_health` is not given to any chat role, so the model cannot call it.
 
+### Added for the assistant
+
+`004_hr_views.sql` adds the schema `hr`: views that show each user only the rows and columns their role allows. `chatbot_ro` reads these views, still not the tables. `005_conversation.sql` adds the schema `memory` and the account `chat_memory`, which can write there and nowhere else. Its password is `DB_MEMORY_PASSWORD` in `.env`. `006_team_statistics.sql` adds the five-person limit (`chatbot.enough_people`) and the view `hr.my_team_salary`, which gives a manager one number: the average salary of their own direct reports. Details and the access table: [assistant.md](assistant.md).
+
 ## Verification scripts
 
 ```bash
@@ -104,7 +108,7 @@ The tests create temporary documents with the prefix `__phase2_test__/` and dele
 
 ## Limitations
 
-- With raw SQL, `chatbot_ro` could call `set_config` or `SET` and choose another identity, or change its own password with `ALTER ROLE`. No tool runs raw SQL today. The future Text-to-SQL phase must accept only validated `SELECT` statements and block these.
+- With raw SQL, `chatbot_ro` could call `set_config` or `SET` and choose another identity, or change its own password with `ALTER ROLE`. Generated SQL therefore always goes through `nl2sql/guard.py`, which accepts only `SELECT` on the `hr` views and refuses these calls. Never give a tool a way around it.
 - Manager and `hr_admin` rights on other people's data are not exposed yet. All three roles currently get the same three tools.
 - The search is exact (no ANN index). That is fast enough for a few hundred chunks and avoids an approximate index dropping permitted results.
 - Re-running the supplied `scripts/load_postgres.py` drops the tables with `CASCADE`, which removes the policies and views. Run `setup_database.py` afterwards.

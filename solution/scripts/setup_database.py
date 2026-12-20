@@ -231,6 +231,7 @@ def setup() -> None:
             run_migration(conn, "003_vector_storage.sql", {"{embedding_dimension}": str(dimension)})
             run_migration(conn, "004_hr_views.sql")
             run_migration(conn, "005_conversation.sql")
+            run_migration(conn, "006_team_statistics.sql")
 
 
 def main() -> int:
