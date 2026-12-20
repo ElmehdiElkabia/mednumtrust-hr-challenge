@@ -29,7 +29,7 @@ from pgvector import Vector  # noqa: E402
 from pgvector.psycopg import register_vector  # noqa: E402
 from setup_database import REFERENCE_DB, hr_table_names, postgres_counts, reference_counts  # noqa: E402
 from temporary_documents import temporary_documents  # noqa: E402
-from tools.registry import TOOLS, ToolError, execute_tool, tool_schemas  # noqa: E402
+from tools.registry import ToolError, execute_tool, tool_schemas  # noqa: E402
 from tools.sql_tools import get_active_employee_count, get_my_leave_balance  # noqa: E402
 from tools.vector_tools import embedding_dimension, search_documents  # noqa: E402
 

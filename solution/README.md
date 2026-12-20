@@ -21,37 +21,47 @@ The jury starts your system with `docker compose up` from this folder and calls 
 
 # Team OSIRIS — implementation
 
-Status: **milestone M1b**. The database, the shared contracts (M1a) and the
-Next.js gateway (M1b) are ready. The gateway serves the official
-`POST /chat` and `POST /feedback` on port 8000. The AI service
-(`apps/agents`, Developer 2) is not integrated yet, so the stack answers
-`/chat` with 503 until it is. For development, a synthetic stub can stand in
-for it (never for the jury).
+Status: **integrated**. The Next.js gateway serves the official `POST /chat` and
+`POST /feedback` on port 8000 and calls the real HR agent (FastAPI, Qwen 2.5 3B and
+Qwen3 embeddings through Ollama). Everything runs on one PostgreSQL database with pgvector.
+Results on the 43 public questions: [reports/final_evaluation.md](reports/final_evaluation.md).
 
 ```
 solution/
-├── apps/web/          Next.js 16 gateway: official API, sessions, memory, feedback, telemetry
-├── apps/agents/       FastAPI AI service (Developer 2, not integrated yet)
+├── apps/web/          Next.js 16 gateway: official API, sessions, memory, feedback, telemetry, dashboards
+├── apps/agents/       Docker image of the AI service; its Python code is in this folder:
+│     internal_api.py  internal HTTP service · agent.py main flow · guardrails.py · answering.py
+│     ingestion/       PDF, HTML and OCR → chunks → embeddings
+│     nl2sql/          question → checked SQL · tools/ the only tools the agent may call
 ├── contracts/         JSON Schemas v0, synthetic examples, contract tests
-├── database/          migrations · views · policies · initialization · tests
+├── database/          platform migrations, views and policies · agent/ the agent's own SQL
 ├── tools/agents-stub/ DEVELOPMENT-ONLY synthetic AI stub (not an AI)
-├── scripts/           test-web.sh · test-database.sh · test-contracts.sh · compose checks
-├── docs/              architecture · database · web · ai-service-handoff · teammate-brief
-├── benchmarks/        our evaluation sets (official harness stays in ../eval)
-├── monitoring/        observability dashboards (later)
-├── docker-compose.yml db + init + web (the jury command)
-├── compose.stub.yml   development overlay: adds the stub, sets OSIRIS_AI_MODE=mock
-└── .env.example       configuration template (development placeholders only)
+├── scripts/           setup, tests, evaluation
+├── reports/           results of the official questions and of the real-AI tests
+├── docs/              architecture · database · web · assistant · ingestion · ai-service-handoff
+├── docker-compose.yml           the jury command: db, init, web, ollama, models, agents-init, agents
+├── compose.host-ollama.yml      development: use the Ollama installed on this computer
+├── compose.stub.yml             development: the stub instead of the AI
+└── .env.example                 configuration template (development placeholders only)
 ```
 
 ## Start
 
-Jury / real mode (the AI service will be added to this file by Developer 2):
+Jury / real mode. The first start downloads the two models (about 2.5 GB) and
+indexes the documents. Docker needs about 6 GB of memory:
 
 ```bash
 cd solution
 docker compose up -d --build
-curl -s localhost:8000/api/ready    # 503 "not_ready" until apps/agents is integrated
+curl -s localhost:8000/api/ready    # 503 until the models are ready, then {"status":"ready","ai_mode":"real",...}
+```
+
+With Ollama already installed on the computer (faster on a Mac, where Docker cannot use the GPU):
+
+```bash
+ollama pull qwen2.5:3b && ollama pull qwen3-embedding:0.6b
+cd solution
+docker compose -f docker-compose.yml -f compose.host-ollama.yml up -d --build
 ```
 
 Development with the synthetic stub (answers start with `[STUB]` and are not
@@ -67,7 +77,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' \
 Use `/api/health` for process liveness and `/api/ready` for configuration,
 database and AI availability. The default AI chat budget is 50 seconds
 within the evaluator's 60-second default. [Gateway configuration](docs/web.md#configuration)
-covers timeouts and optional outbound access for the future AI service.
+covers timeouts and optional outbound access for a hosted model.
 
 Generated SQL uses a dedicated `osiris_reader` login. Set a distinct
 `OSIRIS_READER_DB_PASSWORD` in production and rerun init on existing volumes.
@@ -87,6 +97,18 @@ the old variable is simply no longer read.
 bash scripts/test-contracts.sh    # python3 + jsonschema; no Docker
 bash scripts/test-database.sh     # Docker; isolated "osiris-test" project, cleaned up afterwards
 bash scripts/test-web.sh          # Docker + Node; isolated "osiris-webtest" project, cleaned up afterwards
+```
+
+With the real models, in an environment of its own (project "osiris-aitest", ports 8100 and 55432, random secrets
+in `.env.test`, native Ollama):
+
+```bash
+uv venv --python 3.12 .venv-test && uv pip install -p .venv-test -r requirements-test.txt
+bash scripts/test-env.sh up                                                              # build, start, wait until ready
+bash scripts/test-env.sh run .venv-test/bin/python scripts/check_real_scenarios.py       # real questions and measures
+bash scripts/test-env.sh run .venv-test/bin/python scripts/run_evaluation.py --name final  # the 43 official questions
+bash scripts/test-faults.sh                                                              # model or database down, restarts
+bash scripts/test-env.sh down                                                            # removes this environment only
 ```
 
 `test-web.sh` covers contract-type drift, typecheck, lint, unit tests,

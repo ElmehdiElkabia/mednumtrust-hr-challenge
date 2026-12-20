@@ -9,6 +9,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
+from threading import Lock
 from typing import Any, Iterator
 from uuid import UUID
 
@@ -24,8 +25,11 @@ from guardrails import fold, has_leak, refusal_reason
 from ingestion.sanitizer import find_injection
 
 
+_pool_lock = Lock()
+
+
 @lru_cache(maxsize=1)
-def _pool() -> ConnectionPool:
+def _open_pool() -> ConnectionPool:
     settings = get_settings()
     return ConnectionPool(
         kwargs={"host": settings.db_host, "port": settings.db_port, "dbname": settings.db_name,
@@ -33,6 +37,12 @@ def _pool() -> ConnectionPool:
                 "connect_timeout": settings.db_connect_timeout,
                 "options": f"-c statement_timeout={settings.db_statement_timeout_ms}"},
         min_size=1, max_size=3, timeout=settings.db_connect_timeout, open=True)
+
+
+def _pool() -> ConnectionPool:
+    # lru_cache alone would let two parallel requests open two pools on first use.
+    with _pool_lock:
+        return _open_pool()
 
 
 @contextmanager
@@ -47,9 +57,10 @@ def _transaction(user: UserContext) -> Iterator[psycopg.Connection]:
 
 
 def close_memory() -> None:
-    if _pool.cache_info().currsize:
-        _pool().close()
-        _pool.cache_clear()
+    with _pool_lock:
+        if _open_pool.cache_info().currsize:
+            _open_pool().close()
+            _open_pool.cache_clear()
 
 
 # --- Conversation ---

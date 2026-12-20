@@ -1,18 +1,18 @@
-# OSIRIS architecture (target, and what exists after M1b)
+# OSIRIS architecture
 
 ```
-jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)          [M1b ✔]
+jury / browser ──HTTP :8000──▶ web (Next.js, apps/web)
                                  │  POST /chat, POST /feedback (official contract)
                                  │  identity check, sessions, memory, feedback storage,
                                  │  output gate, telemetry, /api/health, /api/ready
                                  ▼  internal network only, X-Internal-Token, mode check
-                               agents (FastAPI, apps/agents)     [Developer 2]
+                               agents (FastAPI, internal_api.py) ──▶ ollama (Qwen models)
                                  │  router, NL2SQL, RAG, guardrails, learning
-                                 │  (until then: tools/agents-stub, development only)
                                  ▼
-                               db (PostgreSQL 16 + pgvector)     [M1a ✔, app tables M1b ✔]
+                               db (PostgreSQL 16 + pgvector)
                                  public (HRIS, unreachable) · secure (protected views)
                                  app · knowledge · nl2sql · learning · monitoring · evaluation
+                                 agent: chatbot · hr (filtered views) · memory · documents and embeddings
 ```
 
 ## Ownership

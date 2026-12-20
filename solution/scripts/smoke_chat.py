@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import uuid
@@ -16,7 +17,7 @@ from typing import Any, Callable
 
 import httpx
 
-URL = "http://127.0.0.1:8000"
+URL = os.environ.get("OSIRIS_TEST_URL", "http://127.0.0.1:8000")
 EMPLOYEE, OTHER, HR = ({"employee_id": 35, "role": "employee"}, {"employee_id": 43, "role": "employee"},
                        {"employee_id": 13, "role": "hr_admin"})
 MANAGER = {"employee_id": 25, "role": "manager"}

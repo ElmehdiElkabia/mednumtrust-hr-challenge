@@ -3,7 +3,7 @@
   .venv/bin/python scripts/check_conversations.py             # everything, about 1 minute
   .venv/bin/python scripts/check_conversations.py follow-up   # one group: follow-up, abroad or schedule
 
-Each conversation has its own session. The service must be running on port 8000. Synthetic data only.
+Each conversation has its own session. The service must be running on port 8000, or at OSIRIS_TEST_URL. Synthetic data only.
 """
 from __future__ import annotations
 

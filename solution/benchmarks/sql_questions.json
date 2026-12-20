@@ -1,0 +1,122 @@
+[
+ {
+  "split": "tune",
+  "question": "Combien de personnes ont été embauchées en 2025, par site ?",
+  "gold_sql": "SELECT s.name, COUNT(*) FROM employees e JOIN sites s USING (site_id) WHERE hire_date BETWEEN '2025-01-01' AND '2025-12-31' GROUP BY s.name"
+ },
+ {
+  "split": "tune",
+  "question": "How many people were hired in 2024?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE hire_date BETWEEN '2024-01-01' AND '2024-12-31'"
+ },
+ {
+  "split": "tune",
+  "question": "Combien de salariés ont quitté l'entreprise en 2025 ?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE termination_date BETWEEN '2025-01-01' AND '2025-12-31'"
+ },
+ {
+  "split": "tune",
+  "question": "Quelle est l'ancienneté moyenne des salariés actifs, en années, par département ?",
+  "gold_sql": "SELECT d.name, ROUND(AVG((julianday('2026-12-01') - julianday(hire_date)) / 365.25), 1) FROM employees e JOIN departments d USING (department_id) WHERE termination_date IS NULL GROUP BY d.name"
+ },
+ {
+  "split": "tune",
+  "question": "How many applications did we receive per source?",
+  "gold_sql": "SELECT source, COUNT(*) FROM applications GROUP BY source"
+ },
+ {
+  "split": "tune",
+  "question": "Quel est le taux de complétion des formations ?",
+  "gold_sql": "SELECT ROUND(100.0 * SUM(status = 'completed') / COUNT(*), 1) FROM training_enrollments WHERE status <> 'cancelled' AND session_date <= '2026-12-01'"
+ },
+ {
+  "split": "tune",
+  "question": "Combien de salariés actifs sont en CDI à Tunis ?",
+  "gold_sql": "SELECT COUNT(*) FROM employees e JOIN sites s USING (site_id) WHERE termination_date IS NULL AND contract_type = 'CDI' AND s.city = 'Tunis'"
+ },
+ {
+  "split": "tune",
+  "question": "Quel est le coût total des formations terminées en 2025 ?",
+  "gold_sql": "SELECT SUM(t.cost_eur) FROM training_enrollments te JOIN trainings t USING (training_id) WHERE te.status = 'completed' AND te.session_date BETWEEN '2025-01-01' AND '2025-12-31'"
+ },
+ {
+  "split": "tune",
+  "question": "Quel était l'effectif au 1er janvier 2024 ?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE hire_date <= '2024-01-01' AND (termination_date IS NULL OR termination_date > '2024-01-01')"
+ },
+ {
+  "split": "tune",
+  "question": "Which department has the most managers?",
+  "gold_sql": "SELECT d.name, COUNT(*) FROM employees e JOIN departments d USING (department_id) JOIN job_positions p USING (position_id) WHERE termination_date IS NULL AND p.is_manager = 1 GROUP BY d.name ORDER BY 2 DESC LIMIT 1"
+ },
+ {
+  "split": "tune",
+  "question": "Combien de demandes de RTT sont en attente ?",
+  "gold_sql": "SELECT COUNT(*) FROM leave_requests WHERE leave_type_code = 'RTT' AND status = 'pending'"
+ },
+ {
+  "split": "tune",
+  "question": "Quel est l'écart de salaire entre les hommes et les femmes, en pourcentage ?",
+  "gold_sql": "WITH cur AS (SELECT s.* FROM salaries s WHERE s.effective_date = (SELECT MAX(x.effective_date) FROM salaries x WHERE x.employee_id = s.employee_id AND x.effective_date <= '2026-12-01')) SELECT ROUND(100.0 * (AVG(CASE WHEN e.gender = 'M' THEN base_salary END) - AVG(CASE WHEN e.gender = 'F' THEN base_salary END)) / AVG(CASE WHEN e.gender = 'M' THEN base_salary END), 1) FROM cur JOIN employees e USING (employee_id) WHERE termination_date IS NULL AND contract_type IN ('CDI', 'CDD')"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien d'embauches en 2023, par département ?",
+  "gold_sql": "SELECT d.name, COUNT(*) FROM employees e JOIN departments d USING (department_id) WHERE hire_date BETWEEN '2023-01-01' AND '2023-12-31' GROUP BY d.name"
+ },
+ {
+  "split": "held_out",
+  "question": "How many employees joined between April and June 2025?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE hire_date BETWEEN '2025-04-01' AND '2025-06-30'"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien de CDD ont été recrutés en 2025 ?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE contract_type = 'CDD' AND hire_date BETWEEN '2025-01-01' AND '2025-12-31'"
+ },
+ {
+  "split": "held_out",
+  "question": "Quel est l'âge moyen des salariés actifs par site ?",
+  "gold_sql": "SELECT s.name, ROUND(AVG((julianday('2026-12-01') - julianday(birth_date)) / 365.25), 1) FROM employees e JOIN sites s USING (site_id) WHERE termination_date IS NULL GROUP BY s.name"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien de femmes cadres y a-t-il ?",
+  "gold_sql": "SELECT COUNT(*) FROM employees e JOIN job_positions p USING (position_id) WHERE termination_date IS NULL AND gender = 'F' AND p.grade IN ('G5','G6','G7','G8')"
+ },
+ {
+  "split": "held_out",
+  "question": "What is the average base salary in Paris?",
+  "gold_sql": "WITH cur AS (SELECT s.* FROM salaries s WHERE s.effective_date = (SELECT MAX(x.effective_date) FROM salaries x WHERE x.employee_id = s.employee_id AND x.effective_date <= '2026-12-01')) SELECT ROUND(AVG(base_salary), 0) FROM cur JOIN employees e USING (employee_id) JOIN sites USING (site_id) WHERE termination_date IS NULL AND contract_type IN ('CDI', 'CDD') AND city = 'Paris'"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien de candidatures ont été reçues en 2026 ?",
+  "gold_sql": "SELECT COUNT(*) FROM applications WHERE applied_date BETWEEN '2026-01-01' AND '2026-12-31'"
+ },
+ {
+  "split": "held_out",
+  "question": "How many training enrollments were cancelled in 2025?",
+  "gold_sql": "SELECT COUNT(*) FROM training_enrollments WHERE status = 'cancelled' AND session_date BETWEEN '2025-01-01' AND '2025-12-31'"
+ },
+ {
+  "split": "held_out",
+  "question": "Quelle est la note moyenne des entretiens annuels 2025 ?",
+  "gold_sql": "SELECT ROUND(AVG(rating), 2) FROM performance_reviews WHERE review_year = 2025"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien de salariés actifs par grade ?",
+  "gold_sql": "SELECT p.grade, COUNT(*) FROM employees e JOIN job_positions p USING (position_id) WHERE termination_date IS NULL GROUP BY p.grade"
+ },
+ {
+  "split": "held_out",
+  "question": "Combien de demandes de congés ont été approuvées en 2026 ?",
+  "gold_sql": "SELECT COUNT(*) FROM leave_requests WHERE status = 'approved' AND start_date BETWEEN '2026-01-01' AND '2026-12-31'"
+ },
+ {
+  "split": "held_out",
+  "question": "How many employees left the company in 2024?",
+  "gold_sql": "SELECT COUNT(*) FROM employees WHERE termination_date BETWEEN '2024-01-01' AND '2024-12-31'"
+ }
+]

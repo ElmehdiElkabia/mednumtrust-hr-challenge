@@ -94,8 +94,11 @@ def check_config() -> None:
     elif not example.exists():
         report(".env file", False, ".env.example missing")
     else:
-        missing = sorted(set(parse_env(example)) - set(parse_env(env)))
-        report(".env file", not missing, "all example variables present" if not missing else f"missing: {missing}")
+        # .env.example also documents the platform (docker-compose.yml): only the agent's own settings count here.
+        from config import Settings
+        wanted = {key for key in parse_env(example) if key.lower() in Settings.model_fields}
+        missing = sorted(wanted - set(parse_env(env)))
+        report(".env file", not missing, "all agent variables present" if not missing else f"missing: {missing}")
     try:
         from config import get_settings
         _settings = get_settings()

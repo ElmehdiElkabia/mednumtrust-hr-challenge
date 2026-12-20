@@ -1,0 +1,6 @@
+# Tools for the tests and the official harness. The service itself needs requirements.txt only.
+-r requirements.txt
+jsonschema==4.26.0
+pytest==9.2.0
+rapidfuzz==4.0.1
+ruff==0.17.8

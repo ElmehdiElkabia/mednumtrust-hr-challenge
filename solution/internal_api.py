@@ -335,6 +335,11 @@ def ready() -> JSONResponse:
     return JSONResponse(_health(status, checks), status_code=200 if status == "ok" else 503)
 
 
+# Everything worked, but no checked query answers the question, often because of a word the assistant does not know.
+# Saying so is an answer: the user keeps a message_id, and HR can correct it with a definition.
+_ABSTENTIONS = {"error:no_valid_query"}
+
+
 @app.post("/v1/chat", dependencies=[Depends(require_token)])
 def chat(body: ChatRequest, request: Request) -> dict[str, Any]:
     start = time.perf_counter()
@@ -346,7 +351,7 @@ def chat(body: ChatRequest, request: Request) -> dict[str, Any]:
     except (EmbeddingError, DatabaseError) as exc:
         log.warning("no answer: request_id=%s dependency=%s", _request_id(request), type(exc).__name__)
         raise InternalError(503, "upstream_unavailable", "A dependency of the agent is unavailable.", True) from None
-    if agent_route.startswith("error:"):
+    if agent_route.startswith("error:") and agent_route not in _ABSTENTIONS:
         # The agent could not answer (model, database or tool failure). Its fallback sentence is not an
         # answer: the gateway reports it as unavailable instead of scoring it as one.
         log.warning("no answer: request_id=%s route=%s", _request_id(request), agent_route)

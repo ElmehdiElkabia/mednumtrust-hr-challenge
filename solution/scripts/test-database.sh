@@ -209,5 +209,4 @@ out="$(run_db_tests)"; st=$?
 # --- Summary -----------------------------------------------------------------------
 printf '\n========================================\n'
 printf 'database tests: %d passed, %d failed\n' "$PASSED" "$FAILED"
-for f in "${FAILURES[@]}"; do printf '  - %s\n' "$f"; done
-(( FAILED == 0 ))
+if (( FAILED > 0 )); then printf '  - %s\n' "${FAILURES[@]}"; exit 1; fi

@@ -219,6 +219,13 @@ class Chat(Base):
                 self.assertValid("internal/error.schema.json", response.json())
                 self.assertEqual(response.json()["error"]["code"], "upstream_unavailable")
 
+    def test_no_valid_query_is_an_abstention(self):
+        # No part failed: the user must get the message_id, or HR could never correct the missing word.
+        response = self.chat(agent_result(sql=None, sql_result=None, sources=[]), route="error:no_valid_query")[0]
+        self.assertEqual(response.status_code, 200)
+        self.assertValid("internal/agents-chat-response.schema.json", response.json())
+        self.assertEqual(response.json()["telemetry"]["route"], "abstention")
+
     def test_dependency_errors_and_crashes(self):
         for error, status, code in ((EmbeddingError("x"), 503, "upstream_unavailable"),
                                     (DatabaseError("x"), 503, "upstream_unavailable"),

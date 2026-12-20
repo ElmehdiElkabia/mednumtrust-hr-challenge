@@ -10,6 +10,7 @@
 !ingestion/**
 !scripts/setup_database.py
 !scripts/ingest_documents.py
+!scripts/check_environment.py
 **/__pycache__
 **/.env
 **/.env.*

@@ -156,7 +156,7 @@ against the JSON Schemas without a model or a database.
 | Service | Role |
 |---|---|
 | `ollama` | Model server (CPU). Models in the `ollama` volume. Only service with internet access (`model_download`), to fetch the models. |
-| `models` | One-shot: `ollama pull` of `LLM_MODEL` and `EMBEDDING_MODEL` (about 2.5 GB on first start). |
+| `models` | One-shot: `ollama pull` of `LLM_MODEL` and `EMBEDDING_MODEL` when they are not in the volume yet (about 2.5 GB on first start). |
 | `agents-init` | One-shot, image `apps/agents/Dockerfile`: `scripts/setup_database.py --from-environment` (agent roles, views, memory and document tables in the shared database; never the HR tables) then `scripts/ingest_documents.py` (idempotent). Reads `../data` read-only. |
 | `agents` | `uvicorn internal_api:app` on 8001, no published port, read-only filesystem, as `chatbot_ro`/`chat_memory`. |
 
@@ -166,6 +166,9 @@ against the JSON Schemas without a model or a database.
   `OSIRIS_AGENT_WRITER_DB_PASSWORD`, `OSIRIS_INTERNAL_API_TOKEN` (see
   `.env.example`). The image holds no secret and does not read
   `solution/.env`.
+- pgvector is in the schema `extensions`: `database/agent/001` and `002` find its schema and put it in the
+  `search_path` of `chatbot_ro` and `knowledge_writer`. The standalone database keeps it in `public`.
+- Ollama of the computer instead of the container: `-f compose.host-ollama.yml`.
 - The shared database revokes `set_config` from PUBLIC; the agent's SQL
   (`database/agent/002`, `005`) grants it to `chatbot_ro` and `chat_memory`.
 - `OBSIDIAN_ENABLED=false` in the container: learned terms live in

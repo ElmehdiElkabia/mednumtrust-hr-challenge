@@ -12,6 +12,18 @@ $$;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO chatbot_ro, knowledge_writer, hr_view_owner;
 
+-- Both application roles read or write vectors: they need the schema of the extension (see 001).
+DO $$
+DECLARE
+    vector_schema text := (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+                           WHERE e.extname = 'vector');
+BEGIN
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO chatbot_ro, knowledge_writer', vector_schema);
+    EXECUTE format('ALTER ROLE chatbot_ro SET search_path = public, %I', vector_schema);
+    EXECUTE format('ALTER ROLE knowledge_writer SET search_path = public, %I', vector_schema);
+END
+$$;
+
 -- Start from zero on every existing table. 003 re-grants the document tables.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, chatbot_ro, knowledge_writer, hr_view_owner;
 

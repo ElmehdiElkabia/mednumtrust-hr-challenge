@@ -123,7 +123,8 @@ def main() -> int:
         need(not any(k.startswith(("POSTGRES_", "DB_ADMIN", "DB_WRITER")) for k in aenv),
              "agents: no administrator or writer credentials at runtime")
         need(all(v.get("read_only") is True for v in agents_svc.get("volumes", [])), "agents: data mounts read-only")
-        need(str(ollama.get("image", "")).startswith("ollama/ollama:"), "ollama: official image")
+        need(str(ollama.get("image", "")).startswith("ollama/ollama:") and "@sha256:" in str(ollama.get("image", "")),
+             "ollama: official image, pinned by digest")
         need(ollama.get("networks", {}).keys() == {"ai_egress", "model_download"}, "ollama: AI network and model download only")
         need(any(v.get("type") == "volume" and v.get("target") == "/root/.ollama" for v in ollama.get("volumes", [])),
              "ollama: models in a named volume")
